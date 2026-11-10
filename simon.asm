@@ -1,5 +1,5 @@
 # COMP 3350 Final Project - Simon
-# Team: A: ________  B: ________  C: ________  D: ________
+# Team: A: Meghan Williams B: Hunter Goza   C: Marcel Kulik  D: Sujay Baskiyar
 
 .data
 imageBuffer:    .space 0x80000      # display memory, keep this first
