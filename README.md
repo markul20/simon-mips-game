@@ -16,7 +16,7 @@ colored squares, and the player repeats it with the keys w, a, s, d.
 - Person B (Hunter Goza): display
 - Person C (Marcel Kulik): sequence and timing
 - Person D (Sujay Baskiyar): input and checking
-- Person E: score and feedback (score, game-over screen, high score, sound)
+- Person E (Arib Alam): score and feedback (score, game-over screen, high score, sound)
 
 ## Notes
 
