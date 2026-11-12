@@ -12,10 +12,11 @@ colored squares, and the player repeats it with the keys w, a, s, d.
 
 ## Roles
 
-- Person A: main loop and game states
-- Person B: display
-- Person C: sequence and timing
-- Person D: input and checking
+- Person A (Meghan Williams): main loop and game states
+- Person B (Hunter Goza): display
+- Person C (Marcel Kulik): sequence and timing
+- Person D (Sujay Baskiyar): input and checking
+- Person E: score and feedback (score, game-over screen, high score, sound)
 
 ## Notes
 

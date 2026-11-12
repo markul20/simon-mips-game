@@ -1,5 +1,5 @@
 # COMP 3350 Final Project - Simon
-# Team: A: Meghan Williams B: Hunter Goza   C: Marcel Kulik  D: Sujay Baskiyar
+# Team: A: Meghan Williams  B: Hunter Goza  C: Marcel Kulik  D: Sujay Baskiyar  E: ________
 
 .data
 imageBuffer:    .space 0x80000      # display memory, keep this first
@@ -21,3 +21,5 @@ main:
 # ---------- Person C: sequence and timing ----------
 
 # ---------- Person D: input and checking ----------
+
+# ---------- Person E: score and feedback ----------
