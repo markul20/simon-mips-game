@@ -20,8 +20,8 @@ main:
 
 # ---------- Person C: sequence and timing ----------
 
-# add_random_step: add one random square (0-3) to the end of sequence.
-# Uses sequence and seq_len. Does nothing if the array is full (100 steps).
+# add_random_step: add one random square (0-3) to the end of sequence
+# Uses sequence and seq_len. nothing if array is full
 add_random_step:
         lw    $t0, seq_len
         li    $t3, 100
@@ -42,8 +42,8 @@ add_random_step:
 add_done:
         jr    $ra
 
-# get_delay: flash time in milliseconds, returned in $v0.
-# 600 ms at score 0, 40 ms shorter per point, never below 150 ms.
+# get_delay: flash time in milliseconds returns in $v0
+# 600 ms at score 0, 40 ms shorter per point, never below 150 ms
 
 get_delay:
         lw    $t0, score
