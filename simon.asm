@@ -148,4 +148,110 @@ play_done:
 
 # ---------- Person D: input and checking ----------
 
+
+# read_player_key:
+# Wait for a valid key through Keyboard and Display MMIO.
+# Returns $v0: w = 0, a = 1, s = 2, d = 3.
+read_player_key:
+        li    $t0, 0xffff0000       # receiver control address
+
+read_key_wait:
+        lw    $t1, 0($t0)
+        andi  $t1, $t1, 1          # check receiver ready bit
+        beq   $t1, $zero, read_key_wait
+
+        lw    $t2, 4($t0)          # read character
+        andi  $t2, $t2, 0x00ff
+
+        li    $t3, 119             # ASCII 'w'
+        beq   $t2, $t3, key_w
+        li    $t3, 97              # ASCII 'a'
+        beq   $t2, $t3, key_a
+        li    $t3, 115             # ASCII 's'
+        beq   $t2, $t3, key_s
+        li    $t3, 100             # ASCII 'd'
+        beq   $t2, $t3, key_d
+
+        j     read_key_wait        # ignore other characters
+
+key_w:
+        li    $v0, 0
+        jr    $ra
+
+key_a:
+        li    $v0, 1
+        jr    $ra
+
+key_s:
+        li    $v0, 2
+        jr    $ra
+
+key_d:
+        li    $v0, 3
+        jr    $ra
+
+
+# check_player_input:
+# Compare the player's keys with sequence[0..seq_len-1].
+# Flash each selected square as feedback.
+# Returns $v0 = 1 if all correct, or 0 on the first mistake.
+check_player_input:
+        addiu $sp, $sp, -24
+        sw    $ra, 20($sp)
+        sw    $s0, 16($sp)
+        sw    $s1, 12($sp)
+        sw    $s2, 8($sp)
+        sw    $s3, 4($sp)
+
+        li    $s0, 0               # current sequence position
+        lw    $s1, seq_len         # number of inputs needed
+
+        # Discard any pending key from sequence playback.
+        li    $t0, 0xffff0000
+        lw    $t1, 0($t0)
+        andi  $t1, $t1, 1
+        beq   $t1, $zero, input_loop
+        lw    $t2, 4($t0)
+
+input_loop:
+        bge   $s0, $s1, input_correct
+
+        jal   read_player_key
+        move  $s2, $v0             # save selected square
+
+        la    $t0, sequence
+        sll   $t1, $s0, 2          # word offset = position * 4
+        addu  $t0, $t0, $t1
+        lw    $s3, 0($t0)          # expected square
+
+        move  $a0, $s2
+        jal   light_square
+
+        li    $v0, 32              # brief visual feedback
+        li    $a0, 150
+        syscall
+
+        move  $a0, $s2
+        jal   dim_square
+
+        bne   $s2, $s3, input_wrong
+
+        addiu $s0, $s0, 1
+        j     input_loop
+
+input_correct:
+        li    $v0, 1
+        j     input_done
+
+input_wrong:
+        li    $v0, 0
+
+input_done:
+        lw    $s3, 4($sp)
+        lw    $s2, 8($sp)
+        lw    $s1, 12($sp)
+        lw    $s0, 16($sp)
+        lw    $ra, 20($sp)
+        addiu $sp, $sp, 24
+        jr    $ra
 # ---------- Person E: score and feedback ----------
