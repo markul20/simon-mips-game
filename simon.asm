@@ -13,9 +13,42 @@ score:          .word 0
 
 # ---------- Person A: main loop and game states ----------
 main:
+start:
+	# one-time setup: draw the squares, reset seq_len and score to 0
+	# next: add_step
+	sw $zero, seq_len
+	sw $zero, score
+	jal draw_squares # call the draw procedure
+	j add_step # move on to add_step
+	
+add_step:
+	# add one random square to the sequence
+	# next: show_sequence
+	jal add_random_step
+	j show_sequence
+	
+show_sequence:
+	# flash every step of the sequence
+	# nect: player_input
+	jal player_sequence
+	j player_input
+	
+player_input:
+	# player repeats the sequence
+	# if all correct: add_step
+	# if wrong: game_over
+	jal check_player_input
+	beq $v0, $zero, game_over
+	lw $t0, score
+	addiu $t0, $t0, 1 # add 1 to score
+	sw $t0, score
+	j add_step
+	
+game_over:
+	# show game over, then fall through to exit
+	jal show_game_over
         li    $v0, 10
         syscall
-
 # ---------- Person B: display ----------
 
 # ---------- Person C: sequence and timing ----------
