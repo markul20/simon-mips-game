@@ -11,6 +11,12 @@ score:          .word 0
 
 tone_pitches:   .word 60, 64, 67, 72    # w, a, s, d  (C, E, G, high C)
 
+
+sq_x:       .word 216, 116, 216, 316                      # w, a, s, d
+sq_y:       .word 10, 88, 166, 88
+sq_bright:  .word 0x00FF00, 0xFF0000, 0xFFFF00, 0x004DFF
+sq_dim:     .word 0x004D00, 0x4D0000, 0x4D4D00, 0x00124D
+
 .text
 .globl main
 
@@ -47,6 +53,11 @@ player_input:
 	# if wrong: game_over
 	jal check_player_input
 	beq $v0, $zero, game_over
+
+        # ----------- sound design addition -----------
+	jal show_success          # all squares light up + jingle
+        # ---------------------------------------------
+
 	lw $t0, score
 	addiu $t0, $t0, 1 # add 1 to score
 	sw $t0, score
@@ -1108,4 +1119,85 @@ play_game_over_sound:
         li    $a1, 700
         li    $v0, 33
         syscall
+        jr    $ra
+
+
+# show_success: all four squares flash together with one soft "ting"
+show_success:
+        addiu $sp, $sp, -4
+        sw    $ra, 0($sp)
+
+        li    $v0, 32
+        li    $a0, 250                  # little delay before the flash
+        syscall
+
+        li    $a0, 1
+        jal   set_all_squares           # all bright at once
+
+        li    $a0, 84                   # a bit lower pitch = softer
+        li    $a1, 250                  # longer, gentler decay
+        li    $a2, 11                   # vibraphone (softer than glockenspiel)
+        li    $a3, 50                   # quieter volume
+        li    $v0, 31                   # doesn't wait
+        syscall
+
+        li    $v0, 32
+        li    $a0, 250                  # hold lit
+        syscall
+
+        li    $a0, 0
+        jal   set_all_squares           # all dim at once
+
+        li    $v0, 32
+        li    $a0, 300                  # short pause before next sequence
+        syscall
+
+        lw    $ra, 0($sp)
+        addiu $sp, $sp, 4
+        jr    $ra
+
+# set_all_squares: $a0 = 1 bright, 0 dim.
+# Goes down the screen one row at a time and fills that row of every
+# square that covers it, so all four change together. Uses only $t regs.
+set_all_squares:
+        la    $t8, sq_bright
+        bne   $a0, $zero, sas_start
+        la    $t8, sq_dim
+sas_start:
+        li    $t0, 10                   # current y (top of the highest square)
+sas_row:
+        li    $t1, 0                    # square index
+sas_sq:
+        sll   $t2, $t1, 2
+        la    $t3, sq_y
+        addu  $t3, $t3, $t2
+        lw    $t4, 0($t3)               # square's top y
+        blt   $t0, $t4, sas_next        # row is above this square
+        addiu $t5, $t4, 80
+        bge   $t0, $t5, sas_next        # row is below this square
+
+        la    $t3, sq_x
+        addu  $t3, $t3, $t2
+        lw    $t5, 0($t3)               # square's x
+        addu  $t6, $t8, $t2
+        lw    $t6, 0($t6)               # color
+
+        sll   $t7, $t0, 9               # y * 512
+        addu  $t7, $t7, $t5             # + x
+        sll   $t7, $t7, 2               # * 4 bytes
+        la    $t9, imageBuffer
+        addu  $t7, $t7, $t9
+        li    $t9, 80
+sas_px:
+        sw    $t6, 0($t7)
+        addiu $t7, $t7, 4
+        addiu $t9, $t9, -1
+        bgtz  $t9, sas_px
+sas_next:
+        addiu $t1, $t1, 1
+        li    $t2, 4
+        blt   $t1, $t2, sas_sq
+        addiu $t0, $t0, 1
+        li    $t2, 246                  # last square ends at y = 245
+        blt   $t0, $t2, sas_row
         jr    $ra
