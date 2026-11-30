@@ -12,10 +12,13 @@ score:          .word 0
 tone_pitches:   .word 60, 64, 67, 72    # w, a, s, d  (C, E, G, high C)
 
 
-sq_x:       .word 216, 116, 216, 316                      # w, a, s, d
-sq_y:       .word 10, 88, 166, 88
+# sq_x:       .word 216, 116, 216, 316                      # w, a, s, d
+# sq_y:       .word 10, 88, 166, 88
 sq_bright:  .word 0x00FF00, 0xFF0000, 0xFFFF00, 0x004DFF
 sq_dim:     .word 0x004D00, 0x4D0000, 0x4D4D00, 0x00124D
+
+sq_cx:      .word 256, 196, 256, 316      # w, a, s, d  (diamond centers)
+sq_cy:      .word 68, 128, 188, 128
 
 .text
 .globl main
@@ -119,43 +122,53 @@ dm_a:   li    $a1, 0x4D0000           # a: dim red
 dm_s:   li    $a1, 0x4D4D00           # s: dim yellow
         j     sq_fill
 
-# Fills that square's 80x80 area.
+# Fills that square's diamond. $a0 = square index, $a1 = color.
+# Each diamond has a half-diagonal of 58 (60 minus a 2 pixel gap).
 sq_fill:
         beq   $a0, $zero, sf_w
         li    $t0, 1
         beq   $a0, $t0, sf_a
         li    $t0, 2
         beq   $a0, $t0, sf_s
-        li    $t1, 316                # d: x
-        li    $t2, 88                 # d: y
+        li    $t1, 316                # d: center x
+        li    $t2, 128                # d: center y
         j     sf_go
-sf_w:   li    $t1, 216
-        li    $t2, 10
+sf_w:   li    $t1, 256
+        li    $t2, 68
         j     sf_go
-sf_a:   li    $t1, 116
-        li    $t2, 88
+sf_a:   li    $t1, 196
+        li    $t2, 128
         j     sf_go
-sf_s:   li    $t1, 216
-        li    $t2, 166
+sf_s:   li    $t1, 256
+        li    $t2, 188
 sf_go:
-        la    $t0, imageBuffer
-        sll   $t2, $t2, 9              # y * 512
-        addu  $t2, $t2, $t1            # + x
-        sll   $t2, $t2, 2              # * 4 bytes
-        addu  $t0, $t0, $t2
-        li    $t3, 80                  # rows
+        li    $t3, -58                # dy, from top point to bottom point
 sf_row:
-        move  $t5, $t0
-        li    $t4, 80                  # columns
-sf_col:
-        sw    $a1, 0($t5)
-        addiu $t5, $t5, 4
-        addiu $t4, $t4, -1
-        bgtz  $t4, sf_col
-        addiu $t0, $t0, 2048           # next row (512 * 4)
-        addiu $t3, $t3, -1
-        bgtz  $t3, sf_row
+        move  $t5, $t3
+        bgez  $t5, sf_abs
+        subu  $t5, $zero, $t5         # |dy|
+sf_abs:
+        li    $t4, 58
+        subu  $t4, $t4, $t5           # half width of this row
+        addu  $t6, $t2, $t3           # y
+        sll   $t6, $t6, 9             # y * 512
+        subu  $t7, $t1, $t4           # leftmost x
+        addu  $t6, $t6, $t7
+        sll   $t6, $t6, 2             # * 4 bytes
+        la    $t8, imageBuffer
+        addu  $t6, $t6, $t8
+        sll   $t7, $t4, 1
+        addiu $t7, $t7, 1             # pixels in this row
+sf_px:
+        sw    $a1, 0($t6)
+        addiu $t6, $t6, 4
+        addiu $t7, $t7, -1
+        bgtz  $t7, sf_px
+        addiu $t3, $t3, 1
+        li    $t5, 58
+        ble   $t3, $t5, sf_row
         jr    $ra
+        
 # ---------- Person C: sequence and timing ----------
 
 # add_random_step: add one random square (0-3) to the end of sequence
@@ -1158,36 +1171,40 @@ show_success:
 
 # set_all_squares: $a0 = 1 bright, 0 dim.
 # Goes down the screen one row at a time and fills that row of every
-# square that covers it, so all four change together. Uses only $t regs.
+# diamond that covers it, so all four change together.
 set_all_squares:
         la    $t8, sq_bright
         bne   $a0, $zero, sas_start
         la    $t8, sq_dim
 sas_start:
-        li    $t0, 10                   # current y (top of the highest square)
+        li    $t0, 10                 # current y (top of the highest diamond)
 sas_row:
-        li    $t1, 0                    # square index
+        li    $t1, 0                  # square index
 sas_sq:
         sll   $t2, $t1, 2
-        la    $t3, sq_y
+        la    $t3, sq_cy
         addu  $t3, $t3, $t2
-        lw    $t4, 0($t3)               # square's top y
-        blt   $t0, $t4, sas_next        # row is above this square
-        addiu $t5, $t4, 80
-        bge   $t0, $t5, sas_next        # row is below this square
-
-        la    $t3, sq_x
+        lw    $t4, 0($t3)
+        subu  $t4, $t0, $t4           # dy
+        bgez  $t4, sas_abs
+        subu  $t4, $zero, $t4         # |dy|
+sas_abs:
+        li    $t5, 58
+        bgt   $t4, $t5, sas_next      # row doesn't touch this diamond
+        subu  $t4, $t5, $t4           # half width
+        la    $t3, sq_cx
         addu  $t3, $t3, $t2
-        lw    $t5, 0($t3)               # square's x
+        lw    $t5, 0($t3)
+        subu  $t5, $t5, $t4           # leftmost x
         addu  $t6, $t8, $t2
-        lw    $t6, 0($t6)               # color
-
-        sll   $t7, $t0, 9               # y * 512
-        addu  $t7, $t7, $t5             # + x
-        sll   $t7, $t7, 2               # * 4 bytes
+        lw    $t6, 0($t6)             # color
+        sll   $t7, $t0, 9             # y * 512
+        addu  $t7, $t7, $t5
+        sll   $t7, $t7, 2
         la    $t9, imageBuffer
         addu  $t7, $t7, $t9
-        li    $t9, 80
+        sll   $t9, $t4, 1
+        addiu $t9, $t9, 1             # pixels in this row
 sas_px:
         sw    $t6, 0($t7)
         addiu $t7, $t7, 4
@@ -1198,6 +1215,6 @@ sas_next:
         li    $t2, 4
         blt   $t1, $t2, sas_sq
         addiu $t0, $t0, 1
-        li    $t2, 246                  # last square ends at y = 245
+        li    $t2, 247                # last diamond ends at y = 246
         blt   $t0, $t2, sas_row
         jr    $ra
