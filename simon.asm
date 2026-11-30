@@ -9,16 +9,25 @@ sequence:       .space 400
 seq_len:        .word 0
 score:          .word 0
 
+
+# sound design
 tone_pitches:   .word 60, 64, 67, 72    # w, a, s, d  (C, E, G, high C)
 
 
+# diamond layout
 # sq_x:       .word 216, 116, 216, 316                      # w, a, s, d
 # sq_y:       .word 10, 88, 166, 88
+sq_cx:      .word 256, 196, 256, 316      # w, a, s, d  (diamond centers)
+sq_cy:      .word 68, 128, 188, 128
 sq_bright:  .word 0x00FF00, 0xFF0000, 0xFFFF00, 0x004DFF
 sq_dim:     .word 0x004D00, 0x4D0000, 0x4D4D00, 0x00124D
 
-sq_cx:      .word 256, 196, 256, 316      # w, a, s, d  (diamond centers)
-sq_cy:      .word 68, 128, 188, 128
+
+# background art - stars
+red_hues:    .word 0xFF4040, 0xCC1010, 0x992020
+green_hues:  .word 0x40FF40, 0x10CC10, 0x208020
+blue_hues:   .word 0x5080FF, 0x3060CC, 0x2040A0
+yellow_hues: .word 0xFFFF40, 0xCCCC10, 0x999920
 
 .text
 .globl main
@@ -30,6 +39,10 @@ start:
         # clears the board on startup to clean previous games
 	li $a1, 0x000000      # black
 	jal fill_screen       # clear the entire board
+
+        # draws random background art on startup
+        jal draw_background_art 
+
 
 	# one-time setup: draw the squares, reset seq_len and score to 0
 	# next: add_step
@@ -1217,4 +1230,226 @@ sas_next:
         addiu $t0, $t0, 1
         li    $t2, 247                # last diamond ends at y = 246
         blt   $t0, $t2, sas_row
+        jr    $ra
+
+
+
+
+
+
+
+# ---------- Background Art ----------
+draw_background_art:
+        addiu $sp, $sp, -4
+        sw    $ra, 0($sp)
+        jal   draw_background_stars
+        lw    $ra, 0($sp)
+        addiu $sp, $sp, 4
+        jr    $ra
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# draw_background_stars: plots 14 stars of each color
+draw_background_stars:
+        addiu $sp, $sp, -8
+        sw    $ra, 4($sp)
+        sw    $s0, 0($sp)
+        li    $s0, 14                   # stars per color
+bgs_loop:
+        jal   draw_red_star
+        jal   draw_green_star
+        jal   draw_blue_star
+        jal   draw_yellow_star
+        addiu $s0, $s0, -1
+        bgtz  $s0, bgs_loop
+        lw    $s0, 0($sp)
+        lw    $ra, 4($sp)
+        addiu $sp, $sp, 8
+        jr    $ra
+
+# draw_red_star: one random red star left of the red (a) diamond
+draw_red_star:
+        addiu $sp, $sp, -4
+        sw    $ra, 0($sp)
+        li    $a0, 10                   # x from 10
+        li    $a1, 100                  # ... across 100 pixels
+        li    $a2, 20                   # y from 20
+        li    $a3, 216                  # ... across 216 pixels
+        la    $v1, red_hues
+        jal   random_star
+        lw    $ra, 0($sp)
+        addiu $sp, $sp, 4
+        jr    $ra
+
+
+# draw_blue_star: one random blue star right of the blue (d) diamond
+draw_blue_star:
+        addiu $sp, $sp, -4
+        sw    $ra, 0($sp)
+        li    $a0, 392
+        li    $a1, 100
+        li    $a2, 20
+        li    $a3, 216
+        la    $v1, blue_hues
+        jal   random_star
+        lw    $ra, 0($sp)
+        addiu $sp, $sp, 4
+        jr    $ra
+
+# draw_green_star: one random green star in the top corners beside the
+# green (w) diamond. Randomly picks the left or right side.
+draw_green_star:
+        addiu $sp, $sp, -4
+        sw    $ra, 0($sp)
+        li    $v0, 42
+        li    $a0, 0
+        li    $a1, 2
+        syscall                         # $a0 = 0 or 1
+        li    $t0, 112                  # left side: x from 112
+        li    $t1, 78                   # ... across 78 pixels
+        beq   $a0, $zero, gs_go
+        li    $t0, 322                  # right side: x from 322
+        li    $t1, 66                   # ... across 66 pixels
+gs_go:
+        move  $a0, $t0
+        move  $a1, $t1
+        li    $a2, 8                    # y from 8
+        li    $a3, 54                   # ... across 54 pixels
+        la    $v1, green_hues
+        jal   random_star
+        lw    $ra, 0($sp)
+        addiu $sp, $sp, 4
+        jr    $ra
+
+
+# draw_yellow_star: one random yellow star in the bottom corners beside the
+# yellow (s) diamond. Randomly picks the left or right side.
+draw_yellow_star:
+        addiu $sp, $sp, -4
+        sw    $ra, 0($sp)
+        li    $v0, 42
+        li    $a0, 0
+        li    $a1, 2
+        syscall                         # $a0 = 0 or 1
+        li    $t0, 112                  # left side: x from 112
+        li    $t1, 78                   # ... across 78 pixels
+        beq   $a0, $zero, ys_go
+        li    $t0, 322                  # right side: x from 322
+        li    $t1, 66                   # ... across 66 pixels
+ys_go:
+        move  $a0, $t0
+        move  $a1, $t1
+        li    $a2, 192                  # y from 192
+        li    $a3, 52                   # ... across 52 pixels
+        la    $v1, yellow_hues
+        jal   random_star
+        lw    $ra, 0($sp)
+        addiu $sp, $sp, 4
+        jr    $ra
+
+
+# random_star: draws one star at a random spot with a random size and hue
+# $a0 = min x, $a1 = x range, $a2 = min y, $a3 = y range, $v1 = hue table
+random_star:
+        addiu $sp, $sp, -24
+        sw    $ra, 20($sp)
+        sw    $s0, 16($sp)
+        sw    $s1, 12($sp)
+        sw    $s2, 8($sp)
+        sw    $s3, 4($sp)
+        sw    $s4, 0($sp)
+        move  $s4, $v1                  # hue table
+        move  $s2, $a2                  # min y
+        move  $s3, $a3                  # y range
+
+        jal   rand_range                # x (args already in $a0, $a1)
+        move  $s0, $v0
+        move  $a0, $s2
+        move  $a1, $s3
+        jal   rand_range                # y
+        move  $s1, $v0
+        li    $a0, 2
+        li    $a1, 4
+        jal   rand_range                # arm length 2-5
+        move  $a2, $v0
+        move  $a0, $s4
+        jal   pick_hue
+        move  $a3, $v0                  # color
+        move  $a0, $s0
+        move  $a1, $s1
+        jal   draw_star
+
+        lw    $s4, 0($sp)
+        lw    $s3, 4($sp)
+        lw    $s2, 8($sp)
+        lw    $s1, 12($sp)
+        lw    $s0, 16($sp)
+        lw    $ra, 20($sp)
+        addiu $sp, $sp, 24
+        jr    $ra
+
+# rand_range: $a0 = minimum, $a1 = how many values -> $v0 = min + (0 to count-1)
+# Changes $a0, $a1. Uses $t0.
+rand_range:
+        move  $t0, $a0
+        li    $v0, 42
+        li    $a0, 0
+        syscall                         # random number 0 to $a1-1 in $a0
+        addu  $v0, $a0, $t0
+        jr    $ra
+
+# pick_hue: $a0 = address of a 3-color table -> $v0 = one random color
+# Changes $a0, $a1. Uses $t0.
+pick_hue:
+        move  $t0, $a0
+        li    $v0, 42
+        li    $a0, 0
+        li    $a1, 3
+        syscall
+        sll   $a0, $a0, 2
+        addu  $t0, $t0, $a0
+        lw    $v0, 0($t0)
+        jr    $ra
+
+# draw_star: a plus sign, one pixel thick
+# $a0 = center x, $a1 = center y, $a2 = arm length, $a3 = color
+# Uses only $t registers.
+draw_star:
+        la    $t0, imageBuffer
+        sll   $t1, $a1, 9               # y * 512
+        addu  $t1, $t1, $a0             # + x
+        sll   $t1, $t1, 2               # * 4 bytes
+        addu  $t1, $t1, $t0             # address of the center pixel
+
+        sll   $t2, $a2, 2               # arm * 4 bytes
+        subu  $t3, $t1, $t2             # left end of the horizontal bar
+        sll   $t4, $a2, 1
+        addiu $t4, $t4, 1               # pixels in the bar
+star_h:
+        sw    $a3, 0($t3)
+        addiu $t3, $t3, 4
+        addiu $t4, $t4, -1
+        bgtz  $t4, star_h
+
+        sll   $t2, $a2, 11              # arm * 2048 bytes (one row = 2048)
+        subu  $t3, $t1, $t2             # top end of the vertical bar
+        sll   $t4, $a2, 1
+        addiu $t4, $t4, 1
+star_v:
+        sw    $a3, 0($t3)
+        addiu $t3, $t3, 2048
+        addiu $t4, $t4, -1
+        bgtz  $t4, star_v
         jr    $ra
