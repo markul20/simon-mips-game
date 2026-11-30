@@ -341,4 +341,111 @@ input_done:
         lw    $ra, 20($sp)
         addiu $sp, $sp, 24
         jr    $ra
+
 # ---------- Person E: score and feedback ----------
+
+.data
+msg_over:       .asciiz "GAME OVER! Final score: "
+msg_nl:         .asciiz "\n"
+
+.text
+
+# show_game_over: game over screen
+# Flashes the whole display red 3 times, leaves it dark red with one
+# white block per point scored, and prints the final score to the console.
+# Uses only $t registers plus $s0 (saved), so it is safe to call from game_over.
+show_game_over:
+        addiu $sp, $sp, -8
+        sw    $ra, 4($sp)
+        sw    $s0, 0($sp)
+
+        li    $s0, 3                    # number of flashes
+go_flash:
+        li    $a1, 0xFF0000             # bright red
+        jal   fill_screen
+        li    $v0, 32
+        li    $a0, 250
+        syscall
+
+        li    $a1, 0x000000             # black
+        jal   fill_screen
+        li    $v0, 32
+        li    $a0, 250
+        syscall
+
+        addiu $s0, $s0, -1
+        bgtz  $s0, go_flash
+
+        li    $a1, 0x4D0000             # final background: dark red
+        jal   fill_screen
+        jal   draw_score_bar
+
+        # print the final score to the console
+        li    $v0, 4
+        la    $a0, msg_over
+        syscall
+        li    $v0, 1
+        lw    $a0, score
+        syscall
+        li    $v0, 4
+        la    $a0, msg_nl
+        syscall
+
+        lw    $s0, 0($sp)
+        lw    $ra, 4($sp)
+        addiu $sp, $sp, 8
+        jr    $ra
+
+# fill_screen: fill the entire 512x256 display with color in $a1
+fill_screen:
+        la    $t0, imageBuffer
+        li    $t1, 131072               # 512 * 256 pixels
+fs_loop:
+        sw    $a1, 0($t0)
+        addiu $t0, $t0, 4
+        addiu $t1, $t1, -1
+        bgtz  $t1, fs_loop
+        jr    $ra
+
+# draw_score_bar: one 10x10 white block per point (max 36), row at y = 120
+# Blocks are 14 pixels apart, starting at x = 4.
+draw_score_bar:
+        lw    $t0, score
+        li    $t1, 36
+        ble   $t0, $t1, bar_ok
+        move  $t0, $t1                  # cap so it fits on screen
+bar_ok:
+        li    $t2, 0                    # block index
+bar_loop:
+        bge   $t2, $t0, bar_done
+
+        li    $t3, 14
+        mul   $t3, $t2, $t3
+        addiu $t3, $t3, 4               # x = 4 + index * 14
+
+        la    $t4, imageBuffer
+        li    $t5, 120                  # y
+        sll   $t5, $t5, 9               # y * 512
+        addu  $t5, $t5, $t3             # + x
+        sll   $t5, $t5, 2               # * 4 bytes
+        addu  $t4, $t4, $t5
+
+        li    $t6, 10                   # rows
+bar_row:
+        move  $t7, $t4
+        li    $t8, 10                   # columns
+bar_col:
+        li    $t9, 0xFFFFFF
+        sw    $t9, 0($t7)
+        addiu $t7, $t7, 4
+        addiu $t8, $t8, -1
+        bgtz  $t8, bar_col
+        addiu $t4, $t4, 2048            # next row (512 * 4)
+        addiu $t6, $t6, -1
+        bgtz  $t6, bar_row
+
+        addiu $t2, $t2, 1
+        j     bar_loop
+bar_done:
+        jr    $ra
+
