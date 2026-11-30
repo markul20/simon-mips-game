@@ -1,5 +1,6 @@
 # COMP 3350 Final Project - Simon
 # Team: A: Meghan Williams  B: Hunter Goza  C: Marcel Kulik  D: Sujay Baskiyar  E: Arib Alam
+# Display: Unit width in pixels: 1, Unit height in pixels: 1, Display width in pixels: 512, Display height in pixels: 256, Base address for display: 0x10010000
 
 .data
 imageBuffer:    .space 0x80000      # display memory, keep this first
@@ -51,6 +52,92 @@ game_over:
         syscall
 # ---------- Person B: display ----------
 
+# draw_squares: draw all four squares in their dim colors
+draw_squares:
+        addiu $sp, $sp, -8
+        sw    $ra, 4($sp)
+        sw    $s0, 0($sp)
+        li    $s0, 0
+ds_loop:
+        move  $a0, $s0
+        jal   dim_square
+        addiu $s0, $s0, 1
+        li    $t0, 4
+        blt   $s0, $t0, ds_loop
+        lw    $s0, 0($sp)
+        lw    $ra, 4($sp)
+        addiu $sp, $sp, 8
+        jr    $ra
+
+# Draws the square in its bright color.
+light_square:
+        beq   $a0, $zero, ls_w
+        li    $t0, 1
+        beq   $a0, $t0, ls_a
+        li    $t0, 2
+        beq   $a0, $t0, ls_s
+        li    $a1, 0x004DFF           # d: bright blue
+        j     sq_fill
+ls_w:   li    $a1, 0x00FF00           # w: bright green
+        j     sq_fill
+ls_a:   li    $a1, 0xFF0000           # a: bright red
+        j     sq_fill
+ls_s:   li    $a1, 0xFFFF00           # s: bright yellow
+        j     sq_fill
+
+# Draws the square in its dim color.
+dim_square:
+        beq   $a0, $zero, dm_w
+        li    $t0, 1
+        beq   $a0, $t0, dm_a
+        li    $t0, 2
+        beq   $a0, $t0, dm_s
+        li    $a1, 0x00124D           # d: dim blue
+        j     sq_fill
+dm_w:   li    $a1, 0x004D00           # w: dim green
+        j     sq_fill
+dm_a:   li    $a1, 0x4D0000           # a: dim red
+        j     sq_fill
+dm_s:   li    $a1, 0x4D4D00           # s: dim yellow
+        j     sq_fill
+
+# Fills that square's 80x80 area.
+sq_fill:
+        beq   $a0, $zero, sf_w
+        li    $t0, 1
+        beq   $a0, $t0, sf_a
+        li    $t0, 2
+        beq   $a0, $t0, sf_s
+        li    $t1, 316                # d: x
+        li    $t2, 88                 # d: y
+        j     sf_go
+sf_w:   li    $t1, 216
+        li    $t2, 10
+        j     sf_go
+sf_a:   li    $t1, 116
+        li    $t2, 88
+        j     sf_go
+sf_s:   li    $t1, 216
+        li    $t2, 166
+sf_go:
+        la    $t0, imageBuffer
+        sll   $t2, $t2, 9              # y * 512
+        addu  $t2, $t2, $t1            # + x
+        sll   $t2, $t2, 2              # * 4 bytes
+        addu  $t0, $t0, $t2
+        li    $t3, 80                  # rows
+sf_row:
+        move  $t5, $t0
+        li    $t4, 80                  # columns
+sf_col:
+        sw    $a1, 0($t5)
+        addiu $t5, $t5, 4
+        addiu $t4, $t4, -1
+        bgtz  $t4, sf_col
+        addiu $t0, $t0, 2048           # next row (512 * 4)
+        addiu $t3, $t3, -1
+        bgtz  $t3, sf_row
+        jr    $ra
 # ---------- Person C: sequence and timing ----------
 
 # add_random_step: add one random square (0-3) to the end of sequence
