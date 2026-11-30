@@ -9,12 +9,19 @@ sequence:       .space 400
 seq_len:        .word 0
 score:          .word 0
 
+tone_pitches:   .word 60, 64, 67, 72    # w, a, s, d  (C, E, G, high C)
+
 .text
 .globl main
 
 # ---------- Person A: main loop and game states ----------
 main:
 start:
+
+        # clears the board on startup to clean previous games
+	li $a1, 0x000000      # black
+	jal fill_screen       # clear the entire board
+
 	# one-time setup: draw the squares, reset seq_len and score to 0
 	# next: add_step
 	sw $zero, seq_len
@@ -210,6 +217,13 @@ play_loop:
         move  $a0, $s2
         jal   light_square              # (B)
 
+
+        # ----------- sound design addition -----------
+        move  $a0, $s2
+        jal   play_tone                 # sound for this square
+        # ---------------------------------------------
+
+
         li    $v0, 32
         move  $a0, $s3                  # keep it lit for the flash delay
         syscall
@@ -314,6 +328,13 @@ input_loop:
         move  $a0, $s2
         jal   light_square
 
+
+        # ----------- sound design addition -----------
+        move  $a0, $s2
+        jal   play_tone
+        # ---------------------------------------------
+
+
         li    $v0, 32              # brief visual feedback
         li    $a0, 150
         syscall
@@ -359,7 +380,10 @@ show_game_over:
         sw    $ra, 4($sp)
         sw    $s0, 0($sp)
 
+        jal   play_game_over_sound
+
         li    $s0, 1                   # number of flashes
+
 go_flash:
         li    $a1, 0xFF0000             # bright red
         jal   fill_screen
@@ -1048,3 +1072,40 @@ draw_number_9:
         li $t3, 1
         jal fill_cells                  # bottom
         jr    $t9
+
+
+
+
+
+
+# ---------- Sound Design ----------
+# play_tone: play the note for a square. $a0 = square index (0-3)
+# Changes $a0-$a3 and $v0. Uses $t0.
+play_tone:
+        la    $t0, tone_pitches
+        sll   $a0, $a0, 2               # index * 4 bytes
+        addu  $t0, $t0, $a0
+        lw    $a0, 0($t0)               # pitch
+        li    $a1, 400                  # duration in ms
+        li    $a2, 0                    # instrument: piano
+        li    $a3, 100                  # volume
+        li    $v0, 31
+        syscall
+        jr    $ra
+
+# play_game_over_sound: three descending notes
+play_game_over_sound:
+        li    $a0, 55
+        li    $a1, 300
+        li    $a2, 0
+        li    $a3, 110
+        li    $v0, 33                   # synchronous: waits for the note
+        syscall
+        li    $a0, 50
+        li    $v0, 33
+        syscall
+        li    $a0, 43
+        li    $a1, 700
+        li    $v0, 33
+        syscall
+        jr    $ra
