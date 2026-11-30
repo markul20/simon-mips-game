@@ -341,4 +341,710 @@ input_done:
         lw    $ra, 20($sp)
         addiu $sp, $sp, 24
         jr    $ra
+
 # ---------- Person E: score and feedback ----------
+
+# .data
+# msg_over:       .asciiz "GAME OVER! Final score: "
+# msg_nl:         .asciiz "\n"
+
+# .text
+
+# show_game_over: game over screen
+# Flashes the whole display red 1 time, leaves it dark red with one
+# white block per point scored, and prints the final score to the console.
+# Uses only $t registers plus $s0 (saved), so it is safe to call from game_over.
+show_game_over:
+        addiu $sp, $sp, -8
+        sw    $ra, 4($sp)
+        sw    $s0, 0($sp)
+
+        li    $s0, 1                   # number of flashes
+go_flash:
+        li    $a1, 0xFF0000             # bright red
+        jal   fill_screen
+        li    $v0, 32
+        li    $a0, 250
+        syscall
+
+        li    $a1, 0x000000             # black
+        jal   fill_screen
+        li    $v0, 32
+        li    $a0, 250
+        syscall
+
+        addiu $s0, $s0, -1
+        bgtz  $s0, go_flash
+
+        li    $a1, 0x000000             # final background: black
+        jal   fill_screen
+
+# "GAME OVER" at font size 2 (each letter 16x16)
+        li    $a0, 2                    # font size
+        li    $a1, 0xFFFFFF             # color: white
+        li    $a2, 184                  # x
+        li    $a3, 60                   # y
+        jal   draw_letter_g
+        addiu $a2, $a2, 16              # x += font_size * 8
+        jal   draw_letter_a
+        addiu $a2, $a2, 16
+        jal   draw_letter_m
+        addiu $a2, $a2, 16
+        jal   draw_letter_e
+        addiu $a2, $a2, 32              # space
+        jal   draw_letter_o
+        addiu $a2, $a2, 16
+        jal   draw_letter_v
+        addiu $a2, $a2, 16
+        jal   draw_letter_e
+        addiu $a2, $a2, 16
+        jal   draw_letter_r
+
+        # "SCORE"
+        li    $a2, 216
+        li    $a3, 110
+        jal   draw_letter_s
+        addiu $a2, $a2, 16
+        jal   draw_letter_c
+        addiu $a2, $a2, 16
+        jal   draw_letter_o
+        addiu $a2, $a2, 16
+        jal   draw_letter_r
+        addiu $a2, $a2, 16
+        jal   draw_letter_e
+
+
+        addiu $a2, $a2, 32              # skip E's width plus a space
+        li    $a1, 0xFFFF00             # yellow
+        jal   draw_score_number
+
+        lw    $s0, 0($sp)
+        lw    $ra, 4($sp)
+        addiu $sp, $sp, 8
+        jr    $ra
+
+        # print the final score to the console
+        # li    $v0, 4
+        # la    $a0, msg_over
+        # syscall
+        # li    $v0, 1
+        # lw    $a0, score
+        # syscall
+        # li    $v0, 4
+        # la    $a0, msg_nl
+        # syscall
+
+        # end the game
+        lw    $s0, 0($sp)
+        lw    $ra, 4($sp)
+        addiu $sp, $sp, 8
+        jr    $ra
+
+# fill_screen: fill the entire 512x256 display with color in $a1
+fill_screen:
+        la    $t0, imageBuffer
+        li    $t1, 131072               # 512 * 256 pixels
+fs_loop:
+        sw    $a1, 0($t0)
+        addiu $t0, $t0, 4
+        addiu $t1, $t1, -1
+        bgtz  $t1, fs_loop
+        jr    $ra
+
+
+# fill_cells: fills a rectangle measured in grid cells
+# $t0 = col, $t1 = row, $t2 = width, $t3 = height
+# Uses $t4-$t8 only. Leaves $a0-$a3 and $t9 alone.
+fill_cells:
+        mul   $t4, $t0, $a0
+        addu  $t4, $t4, $a2             # px = x + col * size
+        mul   $t5, $t1, $a0
+        addu  $t5, $t5, $a3             # py = y + row * size
+        sll   $t5, $t5, 9               # py * 512
+        addu  $t5, $t5, $t4             # + px
+        sll   $t5, $t5, 2               # * 4 bytes
+        la    $t6, imageBuffer
+        addu  $t5, $t5, $t6             # address of top-left pixel
+        mul   $t7, $t3, $a0             # pixel rows
+fc_row:
+        move  $t6, $t5
+        mul   $t8, $t2, $a0             # pixel columns
+fc_col:
+        sw    $a1, 0($t6)
+        addiu $t6, $t6, 4
+        addiu $t8, $t8, -1
+        bgtz  $t8, fc_col
+        addiu $t5, $t5, 2048            # next row (512 * 4)
+        addiu $t7, $t7, -1
+        bgtz  $t7, fc_row
+        jr    $ra
+
+
+
+
+
+# draw_digit: draws the digit in $v1 (0-9) by jumping to its function
+# $a0 = font size, $a1 = color, $a2 = x, $a3 = y
+draw_digit:
+        beq   $v1, $zero, draw_number_0
+        li    $t0, 1
+        beq   $v1, $t0, draw_number_1
+        li    $t0, 2
+        beq   $v1, $t0, draw_number_2
+        li    $t0, 3
+        beq   $v1, $t0, draw_number_3
+        li    $t0, 4
+        beq   $v1, $t0, draw_number_4
+        li    $t0, 5
+        beq   $v1, $t0, draw_number_5
+        li    $t0, 6
+        beq   $v1, $t0, draw_number_6
+        li    $t0, 7
+        beq   $v1, $t0, draw_number_7
+        li    $t0, 8
+        beq   $v1, $t0, draw_number_8
+        j     draw_number_9
+
+# draw_score_number: draws the current score (up to 3 digits)
+# $a0 = font size, $a1 = color, $a2 = x (left edge), $a3 = y
+draw_score_number:
+        addiu $sp, $sp, -12
+        sw    $ra, 8($sp)
+        sw    $s0, 4($sp)
+        sw    $s1, 0($sp)
+        lw    $s1, score                # original score
+        move  $s0, $s1                  # remaining value
+
+        li    $t0, 100
+        blt   $s1, $t0, sn_tens
+        div   $s0, $t0
+        mflo  $v1                       # hundreds digit
+        mfhi  $s0
+        jal   draw_digit
+        sll   $t1, $a0, 3               # x += font_size * 8
+        addu  $a2, $a2, $t1
+sn_tens:
+        li    $t0, 10
+        blt   $s1, $t0, sn_ones
+        div   $s0, $t0
+        mflo  $v1                       # tens digit
+        mfhi  $s0
+        jal   draw_digit
+        sll   $t1, $a0, 3
+        addu  $a2, $a2, $t1
+sn_ones:
+        move  $v1, $s0                  # ones digit
+        jal   draw_digit
+
+        lw    $s1, 0($sp)
+        lw    $s0, 4($sp)
+        lw    $ra, 8($sp)
+        addiu $sp, $sp, 12
+        jr    $ra
+
+
+
+
+
+# ---------- Letters (8x8 grid, scaled by $a0) ----------
+# $a0 = font size, $a1 = color, $a2 = x, $a3 = y
+
+draw_letter_g:
+        move  $t9, $ra
+        li $t0, 2
+        li $t1, 0
+        li $t2, 4
+        li $t3, 1
+        jal fill_cells                  # top
+        li $t0, 1
+        li $t1, 1
+        li $t2, 1
+        li $t3, 6
+        jal fill_cells                  # left
+        li $t0, 2
+        li $t1, 7
+        li $t2, 4
+        li $t3, 1
+        jal fill_cells                  # bottom
+        li $t0, 6
+        li $t1, 5
+        li $t2, 1
+        li $t3, 2
+        jal fill_cells                  # right lower
+        li $t0, 4
+        li $t1, 4
+        li $t2, 3
+        li $t3, 1
+        jal fill_cells                  # middle hook
+        jr    $t9
+
+draw_letter_a:
+        move  $t9, $ra
+        li $t0, 2
+        li $t1, 0
+        li $t2, 4
+        li $t3, 1
+        jal fill_cells                  # top
+        li $t0, 1
+        li $t1, 1
+        li $t2, 1
+        li $t3, 7
+        jal fill_cells                  # left
+        li $t0, 6
+        li $t1, 1
+        li $t2, 1
+        li $t3, 7
+        jal fill_cells                  # right
+        li $t0, 2
+        li $t1, 4
+        li $t2, 4
+        li $t3, 1
+        jal fill_cells                  # middle bar
+        jr    $t9
+
+draw_letter_m:
+        move  $t9, $ra
+        li $t0, 1
+        li $t1, 0
+        li $t2, 1
+        li $t3, 8
+        jal fill_cells                  # left
+        li $t0, 6
+        li $t1, 0
+        li $t2, 1
+        li $t3, 8
+        jal fill_cells                  # right
+        li $t0, 2
+        li $t1, 1
+        li $t2, 1
+        li $t3, 2
+        jal fill_cells                  # left diagonal
+        li $t0, 5
+        li $t1, 1
+        li $t2, 1
+        li $t3, 2
+        jal fill_cells                  # right diagonal
+        li $t0, 3
+        li $t1, 3
+        li $t2, 2
+        li $t3, 2
+        jal fill_cells                  # center
+        jr    $t9
+
+draw_letter_e:
+        move  $t9, $ra
+        li $t0, 1
+        li $t1, 0
+        li $t2, 1
+        li $t3, 8
+        jal fill_cells                  # left
+        li $t0, 2
+        li $t1, 0
+        li $t2, 5
+        li $t3, 1
+        jal fill_cells                  # top
+        li $t0, 2
+        li $t1, 3
+        li $t2, 4
+        li $t3, 1
+        jal fill_cells                  # middle
+        li $t0, 2
+        li $t1, 7
+        li $t2, 5
+        li $t3, 1
+        jal fill_cells                  # bottom
+        jr    $t9
+
+draw_letter_o:
+        move  $t9, $ra
+        li $t0, 2
+        li $t1, 0
+        li $t2, 4
+        li $t3, 1
+        jal fill_cells                  # top
+        li $t0, 2
+        li $t1, 7
+        li $t2, 4
+        li $t3, 1
+        jal fill_cells                  # bottom
+        li $t0, 1
+        li $t1, 1
+        li $t2, 1
+        li $t3, 6
+        jal fill_cells                  # left
+        li $t0, 6
+        li $t1, 1
+        li $t2, 1
+        li $t3, 6
+        jal fill_cells                  # right
+        jr    $t9
+
+draw_letter_v:
+        move  $t9, $ra
+        li $t0, 1
+        li $t1, 0
+        li $t2, 1
+        li $t3, 5
+        jal fill_cells                  # left
+        li $t0, 6
+        li $t1, 0
+        li $t2, 1
+        li $t3, 5
+        jal fill_cells                  # right
+        li $t0, 2
+        li $t1, 5
+        li $t2, 1
+        li $t3, 2
+        jal fill_cells                  # left taper
+        li $t0, 5
+        li $t1, 5
+        li $t2, 1
+        li $t3, 2
+        jal fill_cells                  # right taper
+        li $t0, 3
+        li $t1, 7
+        li $t2, 2
+        li $t3, 1
+        jal fill_cells                  # point
+        jr    $t9
+
+draw_letter_r:
+        move  $t9, $ra
+        li $t0, 1
+        li $t1, 0
+        li $t2, 1
+        li $t3, 8
+        jal fill_cells                  # left
+        li $t0, 2
+        li $t1, 0
+        li $t2, 4
+        li $t3, 1
+        jal fill_cells                  # top
+        li $t0, 6
+        li $t1, 1
+        li $t2, 1
+        li $t3, 2
+        jal fill_cells                  # right of the loop
+        li $t0, 2
+        li $t1, 3
+        li $t2, 4
+        li $t3, 1
+        jal fill_cells                  # middle
+        li $t0, 5
+        li $t1, 4
+        li $t2, 1
+        li $t3, 2
+        jal fill_cells                  # leg start
+        li $t0, 6
+        li $t1, 6
+        li $t2, 1
+        li $t3, 2
+        jal fill_cells                  # leg end
+        jr    $t9
+
+draw_letter_s:
+        move  $t9, $ra
+        li $t0, 2
+        li $t1, 0
+        li $t2, 5
+        li $t3, 1
+        jal fill_cells                  # top
+        li $t0, 1
+        li $t1, 1
+        li $t2, 1
+        li $t3, 2
+        jal fill_cells                  # upper left
+        li $t0, 2
+        li $t1, 3
+        li $t2, 4
+        li $t3, 1
+        jal fill_cells                  # middle
+        li $t0, 6
+        li $t1, 4
+        li $t2, 1
+        li $t3, 3
+        jal fill_cells                  # lower right
+        li $t0, 1
+        li $t1, 7
+        li $t2, 5
+        li $t3, 1
+        jal fill_cells                  # bottom
+        jr    $t9
+
+draw_letter_c:
+        move  $t9, $ra
+        li $t0, 2
+        li $t1, 0
+        li $t2, 4
+        li $t3, 1
+        jal fill_cells                  # top
+        li $t0, 2
+        li $t1, 7
+        li $t2, 4
+        li $t3, 1
+        jal fill_cells                  # bottom
+        li $t0, 1
+        li $t1, 1
+        li $t2, 1
+        li $t3, 6
+        jal fill_cells                  # left
+        li $t0, 6
+        li $t1, 1
+        li $t2, 1
+        li $t3, 1
+        jal fill_cells                  # top tip
+        li $t0, 6
+        li $t1, 6
+        li $t2, 1
+        li $t3, 1
+        jal fill_cells                  # bottom tip
+        jr    $t9
+
+
+# ---------- Numbers (8x8 grid, scaled by $a0) ----------
+# $a0 = font size, $a1 = color, $a2 = x, $a3 = y
+
+draw_number_0:
+        move  $t9, $ra
+        li $t0, 1
+        li $t1, 0
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # top
+        li $t0, 1
+        li $t1, 7
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # bottom
+        li $t0, 1
+        li $t1, 0
+        li $t2, 1
+        li $t3, 8
+        jal fill_cells                  # left
+        li $t0, 6
+        li $t1, 0
+        li $t2, 1
+        li $t3, 8
+        jal fill_cells                  # right
+        jr    $t9
+
+draw_number_1:
+        move  $t9, $ra
+        li $t0, 3
+        li $t1, 0
+        li $t2, 2
+        li $t3, 8
+        jal fill_cells                  # stem
+        li $t0, 2
+        li $t1, 1
+        li $t2, 1
+        li $t3, 1
+        jal fill_cells                  # flag
+        li $t0, 2
+        li $t1, 7
+        li $t2, 4
+        li $t3, 1
+        jal fill_cells                  # base
+        jr    $t9
+
+draw_number_2:
+        move  $t9, $ra
+        li $t0, 1
+        li $t1, 0
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # top
+        li $t0, 6
+        li $t1, 0
+        li $t2, 1
+        li $t3, 4
+        jal fill_cells                  # upper right
+        li $t0, 1
+        li $t1, 3
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # middle
+        li $t0, 1
+        li $t1, 3
+        li $t2, 1
+        li $t3, 5
+        jal fill_cells                  # lower left
+        li $t0, 1
+        li $t1, 7
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # bottom
+        jr    $t9
+
+draw_number_3:
+        move  $t9, $ra
+        li $t0, 1
+        li $t1, 0
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # top
+        li $t0, 2
+        li $t1, 3
+        li $t2, 5
+        li $t3, 1
+        jal fill_cells                  # middle
+        li $t0, 1
+        li $t1, 7
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # bottom
+        li $t0, 6
+        li $t1, 0
+        li $t2, 1
+        li $t3, 8
+        jal fill_cells                  # right
+        jr    $t9
+
+draw_number_4:
+        move  $t9, $ra
+        li $t0, 1
+        li $t1, 0
+        li $t2, 1
+        li $t3, 4
+        jal fill_cells                  # upper left
+        li $t0, 1
+        li $t1, 3
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # middle
+        li $t0, 6
+        li $t1, 0
+        li $t2, 1
+        li $t3, 8
+        jal fill_cells                  # right
+        jr    $t9
+
+draw_number_5:
+        move  $t9, $ra
+        li $t0, 1
+        li $t1, 0
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # top
+        li $t0, 1
+        li $t1, 0
+        li $t2, 1
+        li $t3, 4
+        jal fill_cells                  # upper left
+        li $t0, 1
+        li $t1, 3
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # middle
+        li $t0, 6
+        li $t1, 3
+        li $t2, 1
+        li $t3, 5
+        jal fill_cells                  # lower right
+        li $t0, 1
+        li $t1, 7
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # bottom
+        jr    $t9
+
+draw_number_6:
+        move  $t9, $ra
+        li $t0, 1
+        li $t1, 0
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # top
+        li $t0, 1
+        li $t1, 0
+        li $t2, 1
+        li $t3, 8
+        jal fill_cells                  # left
+        li $t0, 1
+        li $t1, 3
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # middle
+        li $t0, 6
+        li $t1, 3
+        li $t2, 1
+        li $t3, 5
+        jal fill_cells                  # lower right
+        li $t0, 1
+        li $t1, 7
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # bottom
+        jr    $t9
+
+draw_number_7:
+        move  $t9, $ra
+        li $t0, 1
+        li $t1, 0
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # top
+        li $t0, 6
+        li $t1, 0
+        li $t2, 1
+        li $t3, 8
+        jal fill_cells                  # right
+        jr    $t9
+
+draw_number_8:
+        move  $t9, $ra
+        li $t0, 1
+        li $t1, 0
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # top
+        li $t0, 1
+        li $t1, 3
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # middle
+        li $t0, 1
+        li $t1, 7
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # bottom
+        li $t0, 1
+        li $t1, 0
+        li $t2, 1
+        li $t3, 8
+        jal fill_cells                  # left
+        li $t0, 6
+        li $t1, 0
+        li $t2, 1
+        li $t3, 8
+        jal fill_cells                  # right
+        jr    $t9
+
+draw_number_9:
+        move  $t9, $ra
+        li $t0, 1
+        li $t1, 0
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # top
+        li $t0, 1
+        li $t1, 0
+        li $t2, 1
+        li $t3, 4
+        jal fill_cells                  # upper left
+        li $t0, 1
+        li $t1, 3
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # middle
+        li $t0, 6
+        li $t1, 0
+        li $t2, 1
+        li $t3, 8
+        jal fill_cells                  # right
+        li $t0, 1
+        li $t1, 7
+        li $t2, 6
+        li $t3, 1
+        jal fill_cells                  # bottom
+        jr    $t9
