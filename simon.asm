@@ -29,8 +29,8 @@ add_step:
 	
 show_sequence:
 	# flash every step of the sequence
-	# nect: player_input
-	jal player_sequence
+	# next: player_input
+	jal play_sequence
 	j player_input
 	
 player_input:
