@@ -479,6 +479,27 @@ go_flash:
         li    $a1, 0xFFFF00             # yellow
         jal   draw_score_number
 
+
+
+        # dead faces art
+        li    $a0, 196                  # center x
+        li    $a1, 165                  # center y
+        li    $a2, 20                   # radius
+        li    $a3, 0xFFFFFF             # white
+        jal   draw_dead_face
+        li    $a0, 256
+        jal   draw_dead_face
+        li    $a0, 316
+        jal   draw_dead_face
+
+
+
+        lw    $s0, 0($sp)
+        lw    $ra, 4($sp)
+        addiu $sp, $sp, 8
+        jr    $ra
+
+
         lw    $s0, 0($sp)
         lw    $ra, 4($sp)
         addiu $sp, $sp, 8
@@ -1452,4 +1473,90 @@ star_v:
         addiu $t3, $t3, 2048
         addiu $t4, $t4, -1
         bgtz  $t4, star_v
+        jr    $ra
+        
+
+
+# ---------- Dead face ----------
+# $a0 = center x, $a1 = center y, $a2 = radius (about 20 looks good), $a3 = color
+# Uses only $t registers and leaves $a0-$a3 alone.
+draw_dead_face:
+        mul   $t3, $a2, $a2             # radius squared
+        addiu $t4, $a2, -2
+        mul   $t4, $t4, $t4             # inner radius squared (2 pixel thick ring)
+        subu  $t0, $zero, $a2           # dy = -radius
+df_row:
+        subu  $t1, $zero, $a2           # dx = -radius
+df_col:
+        mul   $t2, $t0, $t0
+        mul   $t5, $t1, $t1
+        addu  $t2, $t2, $t5             # dx*dx + dy*dy
+        bgt   $t2, $t3, df_skip         # outside the circle
+        blt   $t2, $t4, df_skip         # inside the hollow part
+        addu  $t5, $a1, $t0             # y
+        sll   $t5, $t5, 9               # y * 512
+        addu  $t5, $t5, $a0
+        addu  $t5, $t5, $t1             # + x
+        sll   $t5, $t5, 2               # * 4 bytes
+        la    $t6, imageBuffer
+        addu  $t5, $t5, $t6
+        sw    $a3, 0($t5)
+df_skip:
+        addiu $t1, $t1, 1
+        ble   $t1, $a2, df_col
+        addiu $t0, $t0, 1
+        ble   $t0, $a2, df_row
+
+        # eyes: two X shapes
+        srl   $t7, $a2, 2               # radius / 4
+        subu  $t6, $a1, $t7             # eye y = center y - radius/4
+        addiu $t7, $t7, 2               # eye x offset from center
+        subu  $t8, $a0, $t7             # start with the left eye
+        li    $t9, 2                    # two eyes
+df_eye:
+        srl   $t4, $a2, 3               # X arm length
+        subu  $t0, $zero, $t4           # i = -arm
+df_x:
+        addu  $t1, $t6, $t0             # diagonal \ : (ex+i, ey+i)
+        sll   $t1, $t1, 9
+        addu  $t1, $t1, $t8
+        addu  $t1, $t1, $t0
+        sll   $t1, $t1, 2
+        la    $t2, imageBuffer
+        addu  $t1, $t1, $t2
+        sw    $a3, 0($t1)
+
+        subu  $t1, $t6, $t0             # diagonal / : (ex+i, ey-i)
+        sll   $t1, $t1, 9
+        addu  $t1, $t1, $t8
+        addu  $t1, $t1, $t0
+        sll   $t1, $t1, 2
+        la    $t2, imageBuffer
+        addu  $t1, $t1, $t2
+        sw    $a3, 0($t1)
+
+        addiu $t0, $t0, 1
+        ble   $t0, $t4, df_x
+        addu  $t8, $a0, $t7             # switch to the right eye
+        addiu $t9, $t9, -1
+        bgtz  $t9, df_eye
+        jr    $ra
+
+
+        # dead faces art
+        li    $a0, 196                  # center x
+        li    $a1, 165                  # center y
+        li    $a2, 20                   # radius
+        li    $a3, 0xFFFFFF             # white
+        jal   draw_dead_face
+        li    $a0, 256
+        jal   draw_dead_face
+        li    $a0, 316
+        jal   draw_dead_face
+
+
+
+        lw    $s0, 0($sp)
+        lw    $ra, 4($sp)
+        addiu $sp, $sp, 8
         jr    $ra
