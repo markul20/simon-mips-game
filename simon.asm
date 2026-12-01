@@ -19,13 +19,28 @@ tone_pitches:   .word 60, 64, 67, 72    # w, a, s, d  (C, E, G, high C)
 # sq_y:       .word 10, 88, 166, 88
 sq_cx:      .word 256, 196, 256, 316      # w, a, s, d  (diamond centers)
 sq_cy:      .word 68, 128, 188, 128
+
+
+
 sq_bright:  .word 0x00FF00, 0xFF0000, 0xFFFF00, 0x004DFF
 sq_dim:     .word 0x004D00, 0x4D0000, 0x4D4D00, 0x00124D
 
+# theme palettes, order is w, a, s, d.  Theme 0 = stars, 1 = cats
+palette_bright: .word 0x00FF00, 0xFF0000, 0xFFFF00, 0x004DFF      # stars
+                .word 0xFFF176, 0xD7A86E, 0x89CFF0, 0xA8E6CF      # cats: yellow, light brown, baby blue, mint
+palette_dim:    .word 0x004D00, 0x4D0000, 0x4D4D00, 0x00124D      # stars
+                .word 0xCDBE70, 0x9C7A55, 0x6FA0BF, 0x7FB59C      # cats
 
-# background art - options
+theme:          .word 0                  # 0 = stars, 1 = cats
+theme_msg:      .asciiz "Press 1 for stars or 2 for cats (click the keyboard window)\n"
+
+
+
+# background designs, in theme order. To add a theme, add its label here
+# and add 4 bright and 4 dim colors to the palettes above.
 bg_art_table:   .word draw_background_stars, draw_background_cats
 bg_art_end:
+
 
 # background art - stars
 red_hues:    .word 0xFF4040, 0xCC1010, 0x992020
@@ -76,8 +91,11 @@ cat_col_dy:     .word 0, 20, 0, 0, 20, 0       # middle columns shifted down hal
 # ---------- Person A: main loop and game states ----------
 main:
 start:
-        # draws random background art on startup
-        jal draw_background_art 
+        # draws selected background art on startup
+        jal select_theme              # player presses 1 or 2
+        jal apply_theme_colors        # diamond colors for that theme
+        jal draw_background_art       # background for that theme
+
 
 
 
@@ -141,36 +159,60 @@ ds_loop:
         jr    $ra
 
 # Draws the square in its bright color.
+# light_square:
+#         beq   $a0, $zero, ls_w
+#         li    $t0, 1
+#         beq   $a0, $t0, ls_a
+#         li    $t0, 2
+#         beq   $a0, $t0, ls_s
+#         li    $a1, 0x004DFF           # d: bright blue
+#         j     sq_fill
+# ls_w:   li    $a1, 0x00FF00           # w: bright green
+#         j     sq_fill
+# ls_a:   li    $a1, 0xFF0000           # a: bright red
+#         j     sq_fill
+# ls_s:   li    $a1, 0xFFFF00           # s: bright yellow
+#         j     sq_fill
+
+
+# --------- Custom background theme implementation ---------
 light_square:
-        beq   $a0, $zero, ls_w
-        li    $t0, 1
-        beq   $a0, $t0, ls_a
-        li    $t0, 2
-        beq   $a0, $t0, ls_s
-        li    $a1, 0x004DFF           # d: bright blue
+        sll   $t0, $a0, 2
+        la    $t1, sq_bright
+        addu  $t1, $t1, $t0
+        lw    $a1, 0($t1)
         j     sq_fill
-ls_w:   li    $a1, 0x00FF00           # w: bright green
-        j     sq_fill
-ls_a:   li    $a1, 0xFF0000           # a: bright red
-        j     sq_fill
-ls_s:   li    $a1, 0xFFFF00           # s: bright yellow
-        j     sq_fill
+# -----------------------------------------------------------
 
 # Draws the square in its dim color.
+# dim_square:
+#         beq   $a0, $zero, dm_w
+#         li    $t0, 1
+#         beq   $a0, $t0, dm_a
+#         li    $t0, 2
+#         beq   $a0, $t0, dm_s
+#         li    $a1, 0x00124D           # d: dim blue
+#         j     sq_fill
+# dm_w:   li    $a1, 0x004D00           # w: dim green
+#         j     sq_fill
+# dm_a:   li    $a1, 0x4D0000           # a: dim red
+#         j     sq_fill
+# dm_s:   li    $a1, 0x4D4D00           # s: dim yellow
+#         j     sq_fill
+
+
+
+# --------- Custom background theme implementation ---------
 dim_square:
-        beq   $a0, $zero, dm_w
-        li    $t0, 1
-        beq   $a0, $t0, dm_a
-        li    $t0, 2
-        beq   $a0, $t0, dm_s
-        li    $a1, 0x00124D           # d: dim blue
+        sll   $t0, $a0, 2
+        la    $t1, sq_dim
+        addu  $t1, $t1, $t0
+        lw    $a1, 0($t1)
         j     sq_fill
-dm_w:   li    $a1, 0x004D00           # w: dim green
-        j     sq_fill
-dm_a:   li    $a1, 0x4D0000           # a: dim red
-        j     sq_fill
-dm_s:   li    $a1, 0x4D4D00           # s: dim yellow
-        j     sq_fill
+# -----------------------------------------------------------
+
+
+
 
 # Fills that square's diamond. $a0 = square index, $a1 = color.
 # Each diamond has a half-diagonal of 58 (60 minus a 2 pixel gap).
@@ -519,14 +561,12 @@ go_flash:
 
 
         # dead faces art
-        li    $a0, 196                  # center x
-        li    $a1, 165                  # center y
+        li    $a0, 134                  # center x (left of the text)
+        li    $a1, 68                   # center y (same height as GAME OVER)
         li    $a2, 20                   # radius
         li    $a3, 0xFFFFFF             # white
         jal   draw_dead_face
-        li    $a0, 256
-        jal   draw_dead_face
-        li    $a0, 316
+        li    $a0, 378                  # center x (right of the text)
         jal   draw_dead_face
 
 
@@ -1297,24 +1337,92 @@ sas_next:
 
 
 # ---------- Background Art ----------
+
+
+# select_theme: shows a "1" and a "2" on a black screen and waits for the key.
+# Stores 0 (stars) or 1 (cats) in theme.
+select_theme:
+        addiu $sp, $sp, -4
+        sw    $ra, 0($sp)
+
+        li    $a1, 0x000000
+        jal   fill_screen
+        li    $a0, 6                    # font size
+        li    $a1, 0xFFFFFF
+        li    $a2, 180
+        li    $a3, 104
+        jal   draw_number_1
+        li    $a2, 284
+        jal   draw_number_2
+
+        li    $v0, 4                    # console hint
+        la    $a0, theme_msg
+        syscall
+
+        li    $t0, 0xffff0000           # discard any old key
+        lw    $t1, 0($t0)
+        andi  $t1, $t1, 1
+        beq   $t1, $zero, th_wait
+        lw    $t2, 4($t0)
+th_wait:
+        lw    $t1, 0($t0)
+        andi  $t1, $t1, 1
+        beq   $t1, $zero, th_wait
+        lw    $t2, 4($t0)
+        andi  $t2, $t2, 0x00ff
+        li    $t3, 49                   # '1'
+        beq   $t2, $t3, th_stars
+        li    $t3, 50                   # '2'
+        beq   $t2, $t3, th_cats
+        j     th_wait                   # ignore other keys
+th_stars:
+        sw    $zero, theme
+        j     th_done
+th_cats:
+        li    $t4, 1
+        sw    $t4, theme
+th_done:
+        lw    $ra, 0($sp)
+        addiu $sp, $sp, 4
+        jr    $ra
+
+# apply_theme_colors: copies the chosen theme's 4 bright and 4 dim colors
+# into sq_bright and sq_dim. Uses only $t registers.
+apply_theme_colors:
+        lw    $t0, theme
+        sll   $t0, $t0, 4               # theme * 16 bytes (4 words)
+        la    $t1, palette_bright
+        addu  $t1, $t1, $t0
+        la    $t2, sq_bright
+        la    $t3, palette_dim
+        addu  $t3, $t3, $t0
+        la    $t4, sq_dim
+        li    $t5, 4
+atc_loop:
+        lw    $t6, 0($t1)
+        sw    $t6, 0($t2)
+        lw    $t6, 0($t3)
+        sw    $t6, 0($t4)
+        addiu $t1, $t1, 4
+        addiu $t2, $t2, 4
+        addiu $t3, $t3, 4
+        addiu $t4, $t4, 4
+        addiu $t5, $t5, -1
+        bgtz  $t5, atc_loop
+        jr    $ra
+
+
+
 draw_background_art:
         addiu $sp, $sp, -4
         sw    $ra, 0($sp)
 
-        la    $t0, bg_art_table
-        la    $t1, bg_art_end
-        subu  $t1, $t1, $t0             # table size in bytes
-        srl   $a1, $t1, 2               # number of designs
-
-        li    $v0, 42                   # random int 0 to count-1
-        li    $a0, 0
-        syscall
-
-        sll   $a0, $a0, 2               # index * 4 bytes
-        la    $t0, bg_art_table
-        addu  $t0, $t0, $a0
-        lw    $t0, 0($t0)               # address of the chosen procedure
-        jalr  $t0                       # call it
+        lw    $t0, theme
+        sll   $t0, $t0, 2               # index * 4 bytes
+        la    $t1, bg_art_table
+        addu  $t1, $t1, $t0
+        lw    $t1, 0($t1)               # address of the chosen procedure
+        jalr  $t1
 
         lw    $ra, 0($sp)
         addiu $sp, $sp, 4
