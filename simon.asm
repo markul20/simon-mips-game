@@ -25,20 +25,22 @@ sq_cy:      .word 68, 128, 188, 128
 sq_bright:  .word 0x00FF00, 0xFF0000, 0xFFFF00, 0x004DFF
 sq_dim:     .word 0x004D00, 0x4D0000, 0x4D4D00, 0x00124D
 
-# theme palettes, order is w, a, s, d.  Theme 0 = stars, 1 = cats
+# theme palettes, order is w, a, s, d.  Theme 0 = stars, 1 = cats, 2 = trees
 palette_bright: .word 0x00FF00, 0xFF0000, 0xFFFF00, 0x004DFF      # stars
                 .word 0xFFF176, 0xD7A86E, 0x89CFF0, 0xA8E6CF      # cats: yellow, light brown, baby blue, mint
+                .word 0xFFD54F, 0xE57373, 0xA1887F, 0xBA68C8      # trees: sun, berry, bark, flower
 palette_dim:    .word 0x004D00, 0x4D0000, 0x4D4D00, 0x00124D      # stars
                 .word 0xCDBE70, 0x9C7A55, 0x6FA0BF, 0x7FB59C      # cats
+                .word 0xA8893A, 0x9A4C4C, 0x6B5A53, 0x7A4D85      # trees
 
-theme:          .word 0                  # 0 = stars, 1 = cats
-theme_msg:      .asciiz "Press 1 for stars or 2 for cats (click the keyboard window)\n"
+theme:          .word 0                  # 0 = stars, 1 = cats, 2 = trees
+theme_msg:      .asciiz "Press 1 for stars, 2 for cats or 3 for trees (click the keyboard window)\n"
 
 
 
 # background designs, in theme order. To add a theme, add its label here
 # and add 4 bright and 4 dim colors to the palettes above.
-bg_art_table:   .word draw_background_stars, draw_background_cats
+bg_art_table:   .word draw_background_stars, draw_background_cats, draw_background_trees
 bg_art_end:
 
 
@@ -50,8 +52,10 @@ yellow_hues: .word 0xFFFF40, 0xCCCC10, 0x999920
 
 
 
-# map format: .word width, height, then one letter per pixel
-# o = outline, f = body, p = pink, e = eye, n = nose, w = whisker, . = empty
+# map format: .word width, height, fill color table, outline color table,
+# then one letter per pixel
+# o = outline, f = body, p = pink, e = eye, n = nose, w = whisker,
+# t = trunk, l = leaf highlight, . = empty
 
 # background art - cats
 
@@ -61,7 +65,7 @@ cat_fills:    .word 0xFFFFFF, 0xFFB060, 0xB8B8C0, 0xA8D8F0
 cat_outlines: .word 0xD8C8CC, 0xC87830, 0x808088, 0x6098C0
 
 map_cat:
-        .word 28, 16
+        .word 28, 16, cat_fills, cat_outlines
         .ascii "......oooo........oooo......"
         .ascii ".....oppppo......oppppo....."
         .ascii "....oppppppo....oppppppo...."
@@ -83,6 +87,37 @@ map_cat:
 cat_col_x:      .word 13, 54, 95, 389, 430, 471
 cat_col_dy:     .word 0, 20, 0, 0, 20, 0       # middle columns shifted down half a row
 
+
+# background art - trees
+.align 2
+tree_fills:     .word 0x4CAF50, 0x2E9E5B, 0x7CCB4F, 0x3FB59A     # green, emerald, lime, teal
+tree_outlines:  .word 0x1F6B2A, 0x17613A, 0x4E8F2A, 0x23796A
+
+map_tree:
+        .word 16, 18, tree_fills, tree_outlines
+        .ascii ".....oooooo....."
+        .ascii "...ooffffffoo..."
+        .ascii "..offlllfffffo.."
+        .ascii ".offllffffffffo."
+        .ascii "offllffffffffffo"
+        .ascii "offlfffffffffffo"
+        .ascii "offffffffffffffo"
+        .ascii "offfoffffffffffo"
+        .ascii "offffffffffffffo"
+        .ascii "offfffffoffffffo"
+        .ascii "offffffffffffffo"
+        .ascii ".offffffffffffo."
+        .ascii "..offffffffffo.."
+        .ascii "...oooffffooo..."
+        .ascii "......tttt......"
+        .ascii "......tttt......"
+        .ascii "......tttt......"
+        .ascii ".....tttttttt..."
+
+# tree grid: 3 columns on each side, evenly spaced (22 pixel gaps)
+tree_col_x:     .word 22, 60, 98, 398, 436, 474
+tree_col_dy:    .word 0, 20, 0, 0, 20, 0       # middle columns shifted down half a row
+
         
 
 .text
@@ -92,7 +127,7 @@ cat_col_dy:     .word 0, 20, 0, 0, 20, 0       # middle columns shifted down hal
 main:
 start:
         # draws selected background art on startup
-        jal select_theme              # player presses 1 or 2
+        jal select_theme              # player presses 1, 2 or 3
         jal apply_theme_colors        # diamond colors for that theme
         jal draw_background_art       # background for that theme
 
@@ -1339,8 +1374,8 @@ sas_next:
 # ---------- Background Art ----------
 
 
-# select_theme: shows a "1" and a "2" on a black screen and waits for the key.
-# Stores 0 (stars) or 1 (cats) in theme.
+# select_theme: shows a "1", "2" and "3" on a black screen and waits for the key.
+# Stores 0 (stars), 1 (cats) or 2 (trees) in theme.
 select_theme:
         addiu $sp, $sp, -4
         sw    $ra, 0($sp)
@@ -1349,11 +1384,13 @@ select_theme:
         jal   fill_screen
         li    $a0, 6                    # font size
         li    $a1, 0xFFFFFF
-        li    $a2, 180
+        li    $a2, 128
         li    $a3, 104
         jal   draw_number_1
-        li    $a2, 284
+        li    $a2, 232
         jal   draw_number_2
+        li    $a2, 336
+        jal   draw_number_3
 
         li    $v0, 4                    # console hint
         la    $a0, theme_msg
@@ -1374,12 +1411,18 @@ th_wait:
         beq   $t2, $t3, th_stars
         li    $t3, 50                   # '2'
         beq   $t2, $t3, th_cats
+        li    $t3, 51                   # '3'
+        beq   $t2, $t3, th_trees
         j     th_wait                   # ignore other keys
 th_stars:
         sw    $zero, theme
         j     th_done
 th_cats:
         li    $t4, 1
+        sw    $t4, theme
+        j     th_done
+th_trees:
+        li    $t4, 2
         sw    $t4, theme
 th_done:
         lw    $ra, 0($sp)
@@ -1456,10 +1499,10 @@ draw_map:
         move  $s2, $a2                  # pixel size
         move  $s7, $v1                  # map address
         sll   $t0, $a3, 2
-        la    $t1, cat_fills
+        lw    $t1, 8($s7)               # fill table from the map header
         addu  $t1, $t1, $t0
         lw    $s3, 0($t1)               # body color
-        la    $t1, cat_outlines
+        lw    $t1, 12($s7)              # outline table from the map header
         addu  $t1, $t1, $t0
         lw    $s4, 0($t1)               # outline color
         li    $s5, 0                    # row
@@ -1470,7 +1513,7 @@ mp_col:
         mul   $t0, $s5, $t0
         addu  $t0, $t0, $s6
         addu  $t0, $t0, $s7
-        lbu   $t0, 8($t0)               # letter at (col, row)
+        lbu   $t0, 16($t0)              # letter at (col, row)
         li    $t1, 46                   # '.'
         beq   $t0, $t1, mp_next
 
@@ -1488,6 +1531,12 @@ mp_col:
         beq   $t0, $t1, mp_paint
         li    $t1, 110                  # 'n'
         li    $t2, 0x9A8090
+        beq   $t0, $t1, mp_paint
+        li    $t1, 116                  # 't' trunk
+        li    $t2, 0x8B5A2B
+        beq   $t0, $t1, mp_paint
+        li    $t1, 108                  # 'l' leaf highlight
+        li    $t2, 0xB5F0A0
         beq   $t0, $t1, mp_paint
         li    $t2, 0x8A7A8A             # 'w'
 mp_paint:
@@ -1805,21 +1854,58 @@ cats_row:
 
 
 
-        
+# ---------- Tree background art ----------
+# draw_background_trees: light sky blue background, then a grid of trees.
+# 3 columns on each side of the diamond, 6 rows, middle column of each
+# side shifted down by half a row (20 pixels).
+draw_background_trees:
+        addiu $sp, $sp, -16
+        sw    $ra, 12($sp)
+        sw    $s0, 8($sp)
+        sw    $s1, 4($sp)
+        sw    $s2, 0($sp)
 
+        li    $a1, 0xCFEFFF             # light sky blue
+        jal   fill_screen
 
+        li    $s0, 0                    # column 0-5
+trees_col:
+        li    $s1, 0                    # row 0-5
+trees_row:
+        li    $a0, 0
+        li    $a1, 4                    # random tree color 0-3
+        jal   rand_range
+        move  $s2, $v0
 
+        sll   $t0, $s0, 2
+        la    $t1, tree_col_x
+        addu  $t1, $t1, $t0
+        lw    $a0, 0($t1)               # x
+        la    $t1, tree_col_dy
+        addu  $t1, $t1, $t0
+        lw    $t2, 0($t1)               # column's downward shift
+        li    $t3, 40                   # row spacing
+        mul   $t3, $s1, $t3
+        addu  $t3, $t3, $t2
+        addiu $a1, $t3, 12              # y = 12 + row * 40 + shift
+        li    $a2, 1                    # pixel size
+        move  $a3, $s2                  # color
+        la    $v1, map_tree             # which map to draw
+        jal   draw_map
 
+        addiu $s1, $s1, 1
+        li    $t0, 6
+        blt   $s1, $t0, trees_row
+        addiu $s0, $s0, 1
+        li    $t0, 6
+        blt   $s0, $t0, trees_col
 
-
-
-
-
-
-
-
-
-
+        lw    $s2, 0($sp)
+        lw    $s1, 4($sp)
+        lw    $s0, 8($sp)
+        lw    $ra, 12($sp)
+        addiu $sp, $sp, 16
+        jr    $ra
 
 
 
