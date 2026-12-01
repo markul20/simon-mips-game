@@ -23,11 +23,43 @@ sq_bright:  .word 0x00FF00, 0xFF0000, 0xFFFF00, 0x004DFF
 sq_dim:     .word 0x004D00, 0x4D0000, 0x4D4D00, 0x00124D
 
 
+# background art - options
+bg_art_table:   .word draw_background_stars, draw_background_cats
+bg_art_end:
+
 # background art - stars
 red_hues:    .word 0xFF4040, 0xCC1010, 0x992020
 green_hues:  .word 0x40FF40, 0x10CC10, 0x208020
 blue_hues:   .word 0x5080FF, 0x3060CC, 0x2040A0
 yellow_hues: .word 0xFFFF40, 0xCCCC10, 0x999920
+
+
+# background art - cats
+# cat colors: 0 = white (original), 1 = orange, 2 = gray, 3 = blue
+cat_fills:    .word 0xFFFFFF, 0xFFB060, 0xB8B8C0, 0xA8D8F0
+cat_outlines: .word 0xD8C8CC, 0xC87830, 0x808088, 0x6098C0
+
+# o = outline, f = body, p = pink, e = eye, n = nose, w = whisker, . = empty
+cat_map:
+        .ascii "......oooo........oooo......"
+        .ascii ".....oppppo......oppppo....."
+        .ascii "....oppppppo....oppppppo...."
+        .ascii "...oppppppooooooooppppppo..."
+        .ascii "..oppoffffffffffffffffoppo.."
+        .ascii "..offffffffffffffffffffffo.."
+        .ascii "..offffffffffffffffffffffo.."
+        .ascii "..offfffeeeffffffeeefffffo.."
+        .ascii "wwofffffeeeffffffeeefffffoww"
+        .ascii "..offfppeeeffffffeeeppfffo.."
+        .ascii "wwofffppfffffnnfffffppfffoww"
+        .ascii "..offffffffffppffffffffffo.."
+        .ascii "...offffffffffffffffffffo..."
+        .ascii "....offffffffffffffffffo...."
+        .ascii ".....offffffffffffffffo....."
+        .ascii "......oooooooooooooooo......"
+
+
+        
 
 .text
 .globl main
@@ -35,13 +67,9 @@ yellow_hues: .word 0xFFFF40, 0xCCCC10, 0x999920
 # ---------- Person A: main loop and game states ----------
 main:
 start:
-
-        # clears the board on startup to clean previous games
-	li $a1, 0x000000      # black
-	jal fill_screen       # clear the entire board
-
         # draws random background art on startup
         jal draw_background_art 
+
 
 
 	# one-time setup: draw the squares, reset seq_len and score to 0
@@ -1263,7 +1291,22 @@ sas_next:
 draw_background_art:
         addiu $sp, $sp, -4
         sw    $ra, 0($sp)
-        jal   draw_background_stars
+
+        la    $t0, bg_art_table
+        la    $t1, bg_art_end
+        subu  $t1, $t1, $t0             # table size in bytes
+        srl   $a1, $t1, 2               # number of designs
+
+        li    $v0, 42                   # random int 0 to count-1
+        li    $a0, 0
+        syscall
+
+        sll   $a0, $a0, 2               # index * 4 bytes
+        la    $t0, bg_art_table
+        addu  $t0, $t0, $a0
+        lw    $t0, 0($t0)               # address of the chosen procedure
+        jalr  $t0                       # call it
+
         lw    $ra, 0($sp)
         addiu $sp, $sp, 4
         jr    $ra
@@ -1275,19 +1318,18 @@ draw_background_art:
 
 
 
-
-
-
-
-
-
-
-# draw_background_stars: plots 14 stars of each color
+# ---------- Stars background art ----------
+# draw_background_stars: plots 24 stars of each color
 draw_background_stars:
         addiu $sp, $sp, -8
         sw    $ra, 4($sp)
         sw    $s0, 0($sp)
-        li    $s0, 14                   # stars per color
+
+        li    $a1, 0x000000             # black background
+        jal   fill_screen
+
+        li    $s0, 24                   # stars per color
+
 bgs_loop:
         jal   draw_red_star
         jal   draw_green_star
@@ -1471,10 +1513,171 @@ star_h:
 star_v:
         sw    $a3, 0($t3)
         addiu $t3, $t3, 2048
-        addiu $t4, $t4, -1
+        addiu $t4, $t4, -1          
         bgtz  $t4, star_v
         jr    $ra
-        
+
+
+
+
+
+
+
+
+
+
+# ---------- Cat background art ----------
+# draw_background_cats: 12 cats at random spots across the whole board.
+draw_background_cats:
+        addiu $sp, $sp, -20
+        sw    $ra, 16($sp)
+        sw    $s0, 12($sp)
+        sw    $s1, 8($sp)
+        sw    $s2, 4($sp)
+        sw    $s3, 0($sp)
+
+        li    $a1, 0xFFE4EC             # soft pink background
+        jal   fill_screen
+
+        li    $s0, 12                   # number of cats
+
+cats_loop:
+        li    $a0, 0
+        li    $a1, 457                  # x: 0-456 (cat is 56 wide at scale 2)
+        jal   rand_range
+        move  $s1, $v0
+        li    $a0, 0
+        li    $a1, 225                  # y: 0-224 (cat is 32 tall at scale 2)
+        jal   rand_range
+        move  $s2, $v0
+        li    $a0, 0
+        li    $a1, 4                    # random cat color 0-3
+        jal   rand_range
+        move  $s3, $v0
+
+        move  $a0, $s1
+        move  $a1, $s2
+        li    $a2, 2                    # pixel size
+        move  $a3, $s3
+        jal   draw_cat
+        addiu $s0, $s0, -1
+        bgtz  $s0, cats_loop
+        lw    $s3, 0($sp)
+        lw    $s2, 4($sp)
+        lw    $s1, 8($sp)
+        lw    $s0, 12($sp)
+        lw    $ra, 16($sp)
+        addiu $sp, $sp, 20
+        jr    $ra
+
+# draw_cat: $a0 = x, $a1 = y (top-left), $a2 = pixel size, $a3 = color 0-3
+# Size on screen is (28 * size) x (16 * size).
+draw_cat:
+        addiu $sp, $sp, -36
+        sw    $ra, 32($sp)
+        sw    $s0, 28($sp)
+        sw    $s1, 24($sp)
+        sw    $s2, 20($sp)
+        sw    $s3, 16($sp)
+        sw    $s4, 12($sp)
+        sw    $s5, 8($sp)
+        sw    $s6, 4($sp)
+        sw    $s7, 0($sp)
+        move  $s0, $a0                  # x
+        move  $s1, $a1                  # y
+        move  $s2, $a2                  # pixel size
+        sll   $t0, $a3, 2
+        la    $t1, cat_fills
+        addu  $t1, $t1, $t0
+        lw    $s3, 0($t1)               # body color
+        la    $t1, cat_outlines
+        addu  $t1, $t1, $t0
+        lw    $s4, 0($t1)               # outline color
+        la    $s7, cat_map              # walks through the map
+        li    $s5, 0                    # row
+cat_row:
+        li    $s6, 0                    # column
+cat_col:
+        lbu   $t0, 0($s7)
+        addiu $s7, $s7, 1
+        li    $t1, 46                   # '.'
+        beq   $t0, $t1, cat_next        # empty pixel
+
+        li    $t1, 111                  # 'o'
+        move  $t2, $s4
+        beq   $t0, $t1, cat_paint
+        li    $t1, 102                  # 'f'
+        move  $t2, $s3
+        beq   $t0, $t1, cat_paint
+        li    $t1, 112                  # 'p'
+        li    $t2, 0xFFA0C8
+        beq   $t0, $t1, cat_paint
+        li    $t1, 101                  # 'e'
+        li    $t2, 0x4A3A42
+        beq   $t0, $t1, cat_paint
+        li    $t1, 110                  # 'n'
+        li    $t2, 0x9A8090
+        beq   $t0, $t1, cat_paint
+        li    $t2, 0x8A7A8A             # 'w' whisker
+cat_paint:
+        mul   $t3, $s6, $s2
+        addu  $t3, $t3, $s0             # px = x + col * size
+        mul   $t4, $s5, $s2
+        addu  $t4, $t4, $s1             # py = y + row * size
+        sll   $t4, $t4, 9               # py * 512
+        addu  $t4, $t4, $t3
+        sll   $t4, $t4, 2               # * 4 bytes
+        la    $t5, imageBuffer
+        addu  $t4, $t4, $t5
+        move  $t6, $s2                  # block rows
+cat_brow:
+        move  $t7, $t4
+        move  $t8, $s2                  # block columns
+cat_bcol:
+        sw    $t2, 0($t7)
+        addiu $t7, $t7, 4
+        addiu $t8, $t8, -1
+        bgtz  $t8, cat_bcol
+        addiu $t4, $t4, 2048            # next row (512 * 4)
+        addiu $t6, $t6, -1
+        bgtz  $t6, cat_brow
+cat_next:
+        addiu $s6, $s6, 1
+        li    $t0, 28
+        blt   $s6, $t0, cat_col
+        addiu $s5, $s5, 1
+        li    $t0, 16
+        blt   $s5, $t0, cat_row
+
+        lw    $s7, 0($sp)
+        lw    $s6, 4($sp)
+        lw    $s5, 8($sp)
+        lw    $s4, 12($sp)
+        lw    $s3, 16($sp)
+        lw    $s2, 20($sp)
+        lw    $s1, 24($sp)
+        lw    $s0, 28($sp)
+        lw    $ra, 32($sp)
+        addiu $sp, $sp, 36
+        jr    $ra
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 # ---------- Dead face ----------
