@@ -11,8 +11,7 @@ score:          .word 0
 
 
 # sound design
-tone_pitches:   .word 60, 64, 67, 72    # w, a, s, d  (C, E, G, high C)
-
+tone_pitches:   .word 60, 64, 67, 72    # by color: green, red, yellow, blue
 
 # diamond layout
 # sq_x:       .word 216, 116, 216, 316                      # w, a, s, d
@@ -1315,13 +1314,19 @@ draw_number_9:
 
 
 # ---------- Sound Design ----------
-# play_tone: play the note for a square. $a0 = square index (0-3)
-# Changes $a0-$a3 and $v0. Uses $t0.
+# play_tone: play the note for a square. $a0 = key position (0-3)
+# The pitch belongs to the COLOR showing at that position (color_at),
+# so in hard mode the sound moves with the color.
+# Changes $a0-$a3 and $v0. Uses $t0, $t1.
 play_tone:
+        la    $t0, color_at
+        sll   $t1, $a0, 2               # position * 4 bytes
+        addu  $t0, $t0, $t1
+        lw    $t1, 0($t0)               # color at this key position
+        sll   $t1, $t1, 2               # color * 4 bytes
         la    $t0, tone_pitches
-        sll   $a0, $a0, 2               # index * 4 bytes
-        addu  $t0, $t0, $a0
-        lw    $a0, 0($t0)               # pitch
+        addu  $t0, $t0, $t1
+        lw    $a0, 0($t0)               # pitch for that color
         li    $a1, 400                  # duration in ms
         li    $a2, 0                    # instrument: piano
         li    $a3, 100                  # volume
