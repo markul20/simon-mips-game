@@ -34,7 +34,7 @@ palette_dim:    .word 0x004D00, 0x4D0000, 0x4D4D00, 0x00124D      # stars
                 .word 0xA8893A, 0x9A4C4C, 0x6B5A53, 0x7A4D85      # trees
 
 theme:          .word 0                  # 0 = stars, 1 = cats, 2 = trees
-theme_msg:      .asciiz "Press 1 for stars, 2 for cats or 3 for trees (click the keyboard window)\n"
+# theme_msg:      .asciiz "Press 1 for stars, 2 for cats or 3 for trees (click the keyboard window)\n"
 
 
 
@@ -172,8 +172,10 @@ player_input:
 game_over:
 	# show game over, then fall through to exit
 	jal show_game_over
-        li    $v0, 10
-        syscall
+	jal wait_for_enter
+	j start                         # back to theme select, score and sequence reset there
+
+
 # ---------- Person B: display ----------
 
 # draw_squares: draw all four squares in their dim colors
@@ -404,7 +406,12 @@ play_done:
 # read_player_key:
 # Wait for a valid key through Keyboard and Display MMIO.
 # Returns $v0: w = 0, a = 1, s = 2, d = 3.
+# Pressing t (or T) cycles the theme and keeps waiting.
 read_player_key:
+        addiu $sp, $sp, -4
+        sw    $ra, 0($sp)
+
+read_key_start:
         li    $t0, 0xffff0000       # receiver control address
 
 read_key_wait:
@@ -423,23 +430,30 @@ read_key_wait:
         beq   $t2, $t3, key_s
         li    $t3, 100             # ASCII 'd'
         beq   $t2, $t3, key_d
+        li    $t3, 116             # ASCII 't'
+        beq   $t2, $t3, key_t
 
         j     read_key_wait        # ignore other characters
 
+key_t:
+        jal   cycle_theme          # next theme, redraw everything
+        j     read_key_start       # reload $t0 and keep waiting
+
 key_w:
         li    $v0, 0
-        jr    $ra
-
+        j     read_key_done
 key_a:
         li    $v0, 1
-        jr    $ra
-
+        j     read_key_done
 key_s:
         li    $v0, 2
-        jr    $ra
-
+        j     read_key_done
 key_d:
         li    $v0, 3
+
+read_key_done:
+        lw    $ra, 0($sp)
+        addiu $sp, $sp, 4
         jr    $ra
 
 
@@ -1392,9 +1406,9 @@ select_theme:
         li    $a2, 336
         jal   draw_number_3
 
-        li    $v0, 4                    # console hint
-        la    $a0, theme_msg
-        syscall
+        # li    $v0, 4                    # console hint
+        # la    $a0, theme_msg
+        # syscall
 
         li    $t0, 0xffff0000           # discard any old key
         lw    $t1, 0($t0)
@@ -1992,4 +2006,66 @@ df_x:
         lw    $s0, 0($sp)
         lw    $ra, 4($sp)
         addiu $sp, $sp, 8
+        jr    $ra
+
+
+
+
+
+
+
+
+# cycle_theme: moves to the next theme (wraps around), then reapplies the
+# colors, redraws the background, and redraws the dim diamonds.
+# The theme count comes from the size of bg_art_table, so adding a theme
+# there is all that's needed.
+cycle_theme:
+        addiu $sp, $sp, -4
+        sw    $ra, 0($sp)
+
+        la    $t1, bg_art_end
+        la    $t2, bg_art_table
+        subu  $t1, $t1, $t2
+        srl   $t1, $t1, 2               # number of themes
+
+        lw    $t0, theme
+        addiu $t0, $t0, 1
+        blt   $t0, $t1, ct_store
+        li    $t0, 0                    # wrap back to stars
+ct_store:
+        sw    $t0, theme
+
+        jal   apply_theme_colors        # new sq_bright / sq_dim
+        jal   draw_background_art       # new background
+        jal   draw_squares              # diamonds back on top, dim
+
+        lw    $ra, 0($sp)
+        addiu $sp, $sp, 4
+        jr    $ra
+
+
+
+# wait_for_enter: prints a hint, throws away any queued keys, then blocks
+# until Enter is pressed. Leaf routine, uses only $t registers, $v0, $a0.
+wait_for_enter:
+        li    $t0, 0xffff0000           # receiver control address
+we_flush:                               # discard keys mashed during game over
+        lw    $t1, 0($t0)
+        andi  $t1, $t1, 1
+        beq   $t1, $zero, we_wait
+        lw    $t2, 4($t0)
+        j     we_flush
+
+we_wait:
+        lw    $t1, 0($t0)
+        andi  $t1, $t1, 1
+        beq   $t1, $zero, we_wait
+        lw    $t2, 4($t0)
+        andi  $t2, $t2, 0x00ff
+        li    $t3, 10                   # '\n' (Enter in the MARS keyboard window)
+        beq   $t2, $t3, we_done
+        li    $t3, 13                   # '\r', just in case
+        beq   $t2, $t3, we_done
+        j     we_wait                   # ignore everything else
+we_done:
         jr    $ra
