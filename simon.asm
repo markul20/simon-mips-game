@@ -34,7 +34,10 @@ palette_dim:    .word 0x004D00, 0x4D0000, 0x4D4D00, 0x00124D      # stars
                 .word 0xA8893A, 0x9A4C4C, 0x6B5A53, 0x7A4D85      # trees
 
 theme:          .word 0                  # 0 = stars, 1 = cats, 2 = trees
-# theme_msg:      .asciiz "Press 1 for stars, 2 for cats or 3 for trees (click the keyboard window)\n"
+theme_msg:      .asciiz "Press 1 for stars, 2 for cats or 3 for trees (click the keyboard window)\n"
+difficulty:     .word 0                  # 0 = normal, 1 = hard (colors shuffle after each flash)
+color_at:       .word 0, 1, 2, 3         # which color sits at each key position (w, a, s, d)
+diff_msg:       .asciiz "Press 1 for normal or 2 for hard (click the keyboard window). Press T on your turn to change the theme.\n"
 
 
 
@@ -128,8 +131,9 @@ main:
 start:
         # draws selected background art on startup
         jal select_theme              # player presses 1, 2 or 3
-        jal apply_theme_colors        # diamond colors for that theme
-        jal draw_background_art       # background for that theme
+        jal select_difficulty         # player presses 1 (normal) or 2 (hard)
+        jal apply_theme_colors        # diamond colors for the starting theme
+        jal draw_background_art       # background for the starting theme
 
 
 
@@ -151,6 +155,12 @@ show_sequence:
 	# flash every step of the sequence
 	# next: player_input
 	jal play_sequence
+	lw $t0, difficulty
+	beq $t0, $zero, show_done        # normal mode: colors stay put
+	jal shuffle_colors               # hard mode: colors move to new keys
+	jal apply_theme_colors
+	jal draw_squares                 # show the new layout
+show_done:
 	j player_input
 	
 player_input:
@@ -174,7 +184,6 @@ game_over:
 	jal show_game_over
 	jal wait_for_enter
 	j start                         # back to theme select, score and sequence reset there
-
 
 # ---------- Person B: display ----------
 
@@ -298,6 +307,43 @@ sf_px:
         ble   $t3, $t5, sf_row
         jr    $ra
         
+# shuffle_colors: randomly reorders color_at (Fisher-Yates), so the four colors
+# move to different keys. Call apply_theme_colors and draw_squares afterward.
+# Changes $a0, $a1, $v0 and $t0-$t5.
+shuffle_colors:
+        la    $t5, color_at
+        li    $t0, 3                    # i = 3, 2, 1
+sh_loop:
+        li    $v0, 42
+        li    $a0, 0
+        addiu $a1, $t0, 1               # random j from 0 to i
+        syscall
+        sll   $t1, $t0, 2
+        addu  $t1, $t5, $t1             # address of color_at[i]
+        sll   $t2, $a0, 2
+        addu  $t2, $t5, $t2             # address of color_at[j]
+        lw    $t3, 0($t1)
+        lw    $t4, 0($t2)
+        sw    $t4, 0($t1)               # swap them
+        sw    $t3, 0($t2)
+        addiu $t0, $t0, -1
+        bgtz  $t0, sh_loop
+        jr    $ra
+
+# pos_of_color: $a0 = color (0-3) -> $v0 = the key position (0-3) showing it.
+# Uses only $t0, $t1 and $v0.
+pos_of_color:
+        la    $t0, color_at
+        li    $v0, 0
+poc_loop:
+        lw    $t1, 0($t0)
+        beq   $t1, $a0, poc_done
+        addiu $t0, $t0, 4
+        addiu $v0, $v0, 1
+        j     poc_loop
+poc_done:
+        jr    $ra
+
 # ---------- Person C: sequence and timing ----------
 
 # add_random_step: add one random square (0-3) to the end of sequence
@@ -365,7 +411,10 @@ play_loop:
         la    $t0, sequence
         sll   $t1, $s0, 2
         addu  $t0, $t0, $t1
-        lw    $s2, 0($t0)               # square index for this step
+        lw    $s2, 0($t0)               # color for this step
+        move  $a0, $s2
+        jal   pos_of_color              # which key that color sits at now
+        move  $s2, $v0                  # square index for this step
 
         move  $a0, $s2
         jal   light_square              # (B)
@@ -406,12 +455,7 @@ play_done:
 # read_player_key:
 # Wait for a valid key through Keyboard and Display MMIO.
 # Returns $v0: w = 0, a = 1, s = 2, d = 3.
-# Pressing t (or T) cycles the theme and keeps waiting.
 read_player_key:
-        addiu $sp, $sp, -4
-        sw    $ra, 0($sp)
-
-read_key_start:
         li    $t0, 0xffff0000       # receiver control address
 
 read_key_wait:
@@ -432,29 +476,34 @@ read_key_wait:
         beq   $t2, $t3, key_d
         li    $t3, 116             # ASCII 't'
         beq   $t2, $t3, key_t
+        li    $t3, 84              # ASCII 'T'
+        beq   $t2, $t3, key_t
 
         j     read_key_wait        # ignore other characters
 
-key_t:
-        jal   cycle_theme          # next theme, redraw everything
-        j     read_key_start       # reload $t0 and keep waiting
-
 key_w:
         li    $v0, 0
-        j     read_key_done
+        jr    $ra
+
 key_a:
         li    $v0, 1
-        j     read_key_done
+        jr    $ra
+
 key_s:
         li    $v0, 2
-        j     read_key_done
+        jr    $ra
+
 key_d:
         li    $v0, 3
+        jr    $ra
 
-read_key_done:
+key_t:
+        addiu $sp, $sp, -4         # T changes the theme, then keep waiting
+        sw    $ra, 0($sp)
+        jal   cycle_theme
         lw    $ra, 0($sp)
         addiu $sp, $sp, 4
-        jr    $ra
+        j     read_player_key      # reload the receiver address and wait again
 
 
 # check_player_input:
@@ -488,7 +537,10 @@ input_loop:
         la    $t0, sequence
         sll   $t1, $s0, 2          # word offset = position * 4
         addu  $t0, $t0, $t1
-        lw    $s3, 0($t0)          # expected square
+        lw    $s3, 0($t0)          # expected color
+        move  $a0, $s3
+        jal   pos_of_color         # which key that color sits at now
+        move  $s3, $v0             # expected square
 
         move  $a0, $s2
         jal   light_square
@@ -1406,9 +1458,9 @@ select_theme:
         li    $a2, 336
         jal   draw_number_3
 
-        # li    $v0, 4                    # console hint
-        # la    $a0, theme_msg
-        # syscall
+        li    $v0, 4                    # console hint
+        la    $a0, theme_msg
+        syscall
 
         li    $t0, 0xffff0000           # discard any old key
         lw    $t1, 0($t0)
@@ -1443,26 +1495,96 @@ th_done:
         addiu $sp, $sp, 4
         jr    $ra
 
-# apply_theme_colors: copies the chosen theme's 4 bright and 4 dim colors
-# into sq_bright and sq_dim. Uses only $t registers.
+# select_difficulty: shows a "1" and a "2" on a black screen and waits for the key.
+# Stores 0 (normal) or 1 (hard) in difficulty.
+select_difficulty:
+        addiu $sp, $sp, -4
+        sw    $ra, 0($sp)
+
+        li    $a1, 0x000000
+        jal   fill_screen
+        li    $a0, 6                    # font size
+        li    $a1, 0xFFFFFF
+        li    $a2, 168
+        li    $a3, 104
+        jal   draw_number_1
+        li    $a2, 296
+        jal   draw_number_2
+
+        li    $v0, 4                    # console hint
+        la    $a0, diff_msg
+        syscall
+
+        li    $t0, 0xffff0000           # discard any old key
+        lw    $t1, 0($t0)
+        andi  $t1, $t1, 1
+        beq   $t1, $zero, df_wait
+        lw    $t2, 4($t0)
+df_wait:
+        lw    $t1, 0($t0)
+        andi  $t1, $t1, 1
+        beq   $t1, $zero, df_wait
+        lw    $t2, 4($t0)
+        andi  $t2, $t2, 0x00ff
+        li    $t3, 49                   # '1'
+        beq   $t2, $t3, df_normal
+        li    $t3, 50                   # '2'
+        beq   $t2, $t3, df_hard
+        j     df_wait                   # ignore other keys
+df_normal:
+        sw    $zero, difficulty
+        j     df_done
+df_hard:
+        li    $t4, 1
+        sw    $t4, difficulty
+df_done:
+        lw    $ra, 0($sp)
+        addiu $sp, $sp, 4
+        jr    $ra
+
+# cycle_theme: moves to the next theme (stars, cats, trees, stars...) and
+# redraws the background and the four squares. Called when T is pressed.
+cycle_theme:
+        addiu $sp, $sp, -4
+        sw    $ra, 0($sp)
+        lw    $t0, theme
+        addiu $t0, $t0, 1
+        li    $t1, 3
+        blt   $t0, $t1, ct_store
+        li    $t0, 0                    # wrap back to stars
+ct_store:
+        sw    $t0, theme
+        jal   apply_theme_colors
+        jal   draw_background_art
+        jal   draw_squares
+        lw    $ra, 0($sp)
+        addiu $sp, $sp, 4
+        jr    $ra
+
+# apply_theme_colors: copies the chosen theme's colors into sq_bright and sq_dim,
+# putting color_at[p] at key position p. Uses only $t registers.
 apply_theme_colors:
         lw    $t0, theme
         sll   $t0, $t0, 4               # theme * 16 bytes (4 words)
         la    $t1, palette_bright
-        addu  $t1, $t1, $t0
-        la    $t2, sq_bright
+        addu  $t1, $t1, $t0             # this theme's bright colors
         la    $t3, palette_dim
-        addu  $t3, $t3, $t0
+        addu  $t3, $t3, $t0             # this theme's dim colors
+        la    $t2, sq_bright
         la    $t4, sq_dim
+        la    $t7, color_at
         li    $t5, 4
 atc_loop:
-        lw    $t6, 0($t1)
-        sw    $t6, 0($t2)
-        lw    $t6, 0($t3)
-        sw    $t6, 0($t4)
-        addiu $t1, $t1, 4
+        lw    $t8, 0($t7)               # color shown at this position
+        sll   $t8, $t8, 2
+        addu  $t9, $t1, $t8
+        lw    $t6, 0($t9)
+        sw    $t6, 0($t2)               # bright
+        addu  $t9, $t3, $t8
+        lw    $t6, 0($t9)
+        sw    $t6, 0($t4)               # dim
+        addiu $t7, $t7, 4
         addiu $t2, $t2, 4
-        addiu $t3, $t3, 4
         addiu $t4, $t4, 4
         addiu $t5, $t5, -1
         bgtz  $t5, atc_loop
@@ -2006,41 +2128,6 @@ df_x:
         lw    $s0, 0($sp)
         lw    $ra, 4($sp)
         addiu $sp, $sp, 8
-        jr    $ra
-
-
-
-
-
-
-
-
-# cycle_theme: moves to the next theme (wraps around), then reapplies the
-# colors, redraws the background, and redraws the dim diamonds.
-# The theme count comes from the size of bg_art_table, so adding a theme
-# there is all that's needed.
-cycle_theme:
-        addiu $sp, $sp, -4
-        sw    $ra, 0($sp)
-
-        la    $t1, bg_art_end
-        la    $t2, bg_art_table
-        subu  $t1, $t1, $t2
-        srl   $t1, $t1, 2               # number of themes
-
-        lw    $t0, theme
-        addiu $t0, $t0, 1
-        blt   $t0, $t1, ct_store
-        li    $t0, 0                    # wrap back to stars
-ct_store:
-        sw    $t0, theme
-
-        jal   apply_theme_colors        # new sq_bright / sq_dim
-        jal   draw_background_art       # new background
-        jal   draw_squares              # diamonds back on top, dim
-
-        lw    $ra, 0($sp)
-        addiu $sp, $sp, 4
         jr    $ra
 
 
