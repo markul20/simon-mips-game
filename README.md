@@ -1,29 +1,31 @@
 # Simon (MIPS Assembly)
 
-COMP 3350 final project, Group 13. A Simon memory game written in MIPS assembly for the MARS simulator. The game flashes a sequence of colored squares, and you repeat it with the keys `w`, `a`, `s` and `d`. Each round adds one more step, and one wrong key ends the game.
-
-<!-- After you upload the GIF, delete this line and the arrows around the next line:
-![Gameplay](media/gameplay.gif)
--->
+COMP 3350 final project, Group 13. Simon Says memory game in MIPS assembly. It works by displaying a sequence of different color squares which have to be repeated using the w, a, s and d keys. Each round the sequence gets one step longer and if you get one key wrong the game is over.
 
 ## How to play
 
-1. Start the program. A menu shows **1**, **2** and **3**. Press a key to pick a theme: **1** = stars, **2** = cats, **3** = trees. Click inside the Keyboard window before you press a key.
-2. Watch the four squares flash in order. Each square has its own sound.
-3. Repeat the sequence with the keys:
+1. Start the program. Click inside the Keyboard window first as all the keys go into that window.
+2. Pick a theme. A menu will show 1, 2 and 3. Press 1 for stars, 2 for cats or 3 for trees.
+3. Pick a mode. A second menu then appears with choices **1** and **2**. Press **1** for normal or **2** for hard.
+4. Watch the four squares flash in sequence. Each square has its own sound.
+5. Repeat the sequence with the keys:
    - `w` = top square
    - `a` = left square
    - `s` = bottom square
    - `d` = right square
-4. If you get the whole sequence right, all four squares flash together and a new step is added. The flashes get faster as your score goes up.
-5. If you press a wrong key, the game-over screen shows your final score. To play again, run the program again.
+6. If you get the sequence right then all four squares flash together and a new step is added. The flash rate speeds up as your score increases.
+7. If you press the wrong key the game over screen will show your final score. Press Enter to return to the menu and play again.
+
+* Hard mode: after each sequence the four colors move to different keys. You have to follow the colors you saw, not the actual positions. After the shuffle, you get the color order.
+
+**Change theme during play:** on your turn press T to switch to the next theme. The game will just keep waiting for your key.
 
 ## How to set up and run
 
-You need MARS 4.5 (`Mars4_5.jar`) and Java.
+You need MARS 4.5 (Mars4_5.jar) and Java.
 
 1. Start MARS: `java -jar Mars4_5.jar`
-2. Open `simon.asm` with **File > Open**.
+2. Open simon.asm using File > Open.
 3. Open **Tools > Bitmap Display** and set:
    - Unit width in pixels: 1
    - Unit height in pixels: 1
@@ -31,35 +33,36 @@ You need MARS 4.5 (`Mars4_5.jar`) and Java.
    - Display height in pixels: 256
    - Base address for display: 0x10010000 (static data)
 
-   Then click **Connect to MIPS**.
-4. Open **Tools > Keyboard and Display MMIO Simulator** and click **Connect to MIPS**.
-5. Click **Assemble** (F3), then **Run** (F5).
-6. Click in the bottom box of the Keyboard window, then press 1, 2 or 3 to choose a theme and start playing. Turn your sound on, since the game uses MARS's MIDI sound.
+   Then click 'Connect to MIPS'.
+4. Open Tools > Keyboard and Display MMIO Simulator and click Connect to MIPS.
+5. Click Assemble (F3), then Run (F5).
+6. Click in the bottom box of the Keyboard window and then follow the menus above. It is also suggested to turn up your sound.
 
 ## Features
 
-- Four diamond-shaped squares with dim and bright colors
-- Random sequence that grows by one step each round (up to 100 steps)
-- Flashes get faster as the score increases (600 ms at the start, never below 150 ms)
-- A note for each square, a chime for a correct round, and a falling tune for game over
-- Three background themes (stars, cats, trees) with matching square colors
-- Game-over screen with the final score drawn on the display
+- Four squares that dim and bright
+- Random sequence that grows by one step each round
+- Flashes get faster as the score increases, never faster than 150 ms
+- Normal and hard mode
+- A note for each square, a sound effect for a correct round, and a noise for the game over
+- Three background themes with matching square colors, and `T` to switch theme during play
+- Game over screen with the final score displayed.
 
 ## How the code is organized
 
-Everything is in `simon.asm`. Each part is marked with a comment header.
+All coding done in simon.asm. Each section is commented.
 
 | Part | Role | Main procedures |
 |---|---|---|
 | A | Main loop and game states | `main` (start, add step, show sequence, player input, game over) |
-| B | Display | `draw_squares`, `light_square`, `dim_square`, `sq_fill` |
+| B | Display and color shuffle | `draw_squares`, `light_square`, `dim_square`, `sq_fill`, `shuffle_colors`, `pos_of_color` |
 | C | Sequence and timing | `add_random_step`, `play_sequence`, `get_delay` |
 | D | Input and checking | `read_player_key`, `check_player_input` |
-| E | Score and feedback | `show_game_over`, `show_success`, `play_tone`, themes and backgrounds |
+| E | Score, feedback, themes | `show_game_over`, `show_success`, `play_tone`, `select_theme`, `select_difficulty`, `cycle_theme`, backgrounds, `wait_for_enter` |
 
-Shared data (at the top of the file): `sequence` (the list of steps, each 0 to 3), `seq_len` (how many steps), `score`, and the color tables.
+Shared data: sequence, seq_len, score, theme, difficulty, color_at and the color tables.
 
-Square numbers: 0 = w, 1 = a, 2 = s, 3 = d.
+Color numbers: 0 = green, 1 = red, 2 = yellow, 3 = blue. Key positions: 0 = w, 1 = a, 2 = s, 3 = d. In normal mode each color is on its own key. pos_of_color turns a Color into the key it is currently on.
 
 ## Team
 
@@ -71,6 +74,7 @@ Square numbers: 0 = w, 1 = a, 2 = s, 3 = d.
 
 ## Known limitations
 
-- No restart inside the game. Run the program again to play again.
-- The score is shown only on the game-over screen.
-- The sequence stops growing at 100 steps.
+- The score is only displayed on the game over screen.
+- The sequence stops growing at 100.
+- Keys must be typed in the Keyboard window, not the display.
+- Sound requires MARS's MIDI output, so it may be silent on a PC with no sound.
